@@ -42,6 +42,7 @@ def test_email_rejects_what_is_not_an_address() -> None:
         (3035550123, None, "+13035550123"),  # a spreadsheet cell holding a number
         (3035550123.0, None, "+13035550123"),
         ("020 7946 0123", {"default": "US", "fallback": ["GB"]}, "+442079460123"),
+        ("020 7946 0123", {"default": "US", "fallback": "GB"}, "+442079460123"),  # one region, not a list
         ("+44 (0)20 7946 0123", None, "+442079460123"),
     ],
 )
@@ -78,6 +79,7 @@ def test_dates_and_money() -> None:
         ("-1,234.00", None, "-1234.00"),
         ("1234.5000", None, "1234.50"),
         (2490, None, "2490.00"),  # a spreadsheet cell
+        (1349.9999999999998, None, "1350.00"),  # a formula's float noise
         ("1.234,56", {"decimal": ","}, "1234.56"),
         ("12.400,00 €", {"decimal": ","}, "12400.00"),
         ("12,5", {"decimal": ","}, "12.50"),
@@ -87,11 +89,19 @@ def test_money_reads_separators(raw: object, arg: object, out: str) -> None:
     assert t("money", raw, arg) == Decimal(out)
 
 
-@pytest.mark.parametrize("raw", ["1.234,56", "12.400,00 €", "12,5", "1 234,56", "1,23,456", "12.345"])
+@pytest.mark.parametrize(
+    "raw", ["1.234,56", "12.400,00 €", "12,5", "1 234,56", "1,23,456", "12.400", "2.500 €", "EUR 1.500", "12.345"]
+)
 def test_money_never_guesses_a_separator(raw: str) -> None:
-    # Read loosely these would be 1.23, 12.40, 125, 123456, 123456 and 12.35: wrong totals that still tie out.
+    # Read loosely these would be 1.23, 12.40, 125, 123456, 123456, 12.40, 2.50, 1.50 and 12.35: wrong totals that
+    # still tie out. Three digits after the point could be a thousands group, so those are refused too.
     with pytest.raises(Invalid):
         t("money", raw)
+
+
+def test_money_with_a_decimal_comma_refuses_a_thousands_lookalike() -> None:
+    with pytest.raises(Invalid, match="could be a decimal or thousands"):
+        t("money", "12,400", {"decimal": ","})
 
 
 def test_names_and_text() -> None:

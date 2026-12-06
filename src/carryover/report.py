@@ -10,6 +10,7 @@ import datetime as dt
 from collections import Counter, defaultdict
 from dataclasses import asdict, dataclass, field
 from decimal import Decimal
+from itertools import combinations
 from typing import Any
 
 from carryover import readers
@@ -112,21 +113,28 @@ def build(ws: Workspace, st: State, m: Matched, target: Target) -> Report:
         if e == "contacts":
             members[rid].append(k)
     doubles = []
-    explained = 0
+    explained, most = 0, 2
+    settled = open_people | open_pairs | different
     for ek, rids in owners.items():
         if len(rids) < 2:
             continue
-        a, b = members[rids[0]], members[rids[1]]
-        pairs = {frozenset((x, y)) for x in a for y in b}
-        if pairs & (open_people | open_pairs | different):
-            explained += 1
+        # Every two records on the address must be a pair someone is deciding or decided, not just the first two.
+        loose = [
+            (r1, r2)
+            for r1, r2 in combinations(sorted(rids), 2)
+            if not {frozenset((x, y)) for x in members[r1] for y in members[r2]} & settled
+        ]
+        if loose:
+            doubles.append(f"{ek}: {', '.join(sorted(rids))}")
         else:
-            doubles.append(f"{ek}: {', '.join(rids)}")
+            explained += 1
+            most = max(most, len(rids))
     checks.append(
         Check(
             "No unexplained doubles",
             not doubles,
-            f"{explained} email {'address is' if explained == 1 else 'addresses are'} on two contacts; each pair is in the "
+            f"{explained} email {'address is' if explained == 1 else 'addresses are'} on "
+            f"{'two' if most == 2 else 'two or more'} contacts; each pair is in the "
             "review queue or was decided to be two people"
             if explained
             else "no email address is on two contacts",

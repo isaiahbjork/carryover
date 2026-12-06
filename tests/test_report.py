@@ -70,6 +70,11 @@ TAMPERS = {
         " WHERE id = '{theo}'",
         {"No unexplained doubles", AGAIN},
     ),
+    "a third contact on a shared email": (
+        # Anne and Mark share anne.park@gmail.com and wait in the review queue; a third record on it is not explained.
+        "INSERT INTO contacts (id, first_name, email) VALUES ('ct_third', 'Ann', 'anne.park@gmail.com')",
+        {"No unexplained doubles", "Record counts match"},
+    ),
     "a deal unlinked": ("UPDATE deals SET contact_id = NULL WHERE id = '{won}'", {"Links survive the move", AGAIN}),
 }
 
@@ -83,10 +88,11 @@ def test_each_check_fails_on_the_tampering_it_guards_against(small: Workspace, c
     assert failing(small, tg) == expected
 
 
-def test_an_amount_that_cant_be_read_fails_the_tie_out(small: Workspace) -> None:
+@pytest.mark.parametrize("raw", ["12.400,00", "12.400"])
+def test_an_amount_that_cant_be_read_fails_the_tie_out(small: Workspace, raw: str) -> None:
     # A European-format amount read as 12.40 would tie out (both sides would sum 12.40). It's refused instead, and the
     # tie-out fails because that money is in neither total.
-    write(small.mapping.data_dir, "a_deals.csv", A_DEALS.replace('"$12,400.00"', '"12.400,00"'))
+    write(small.mapping.data_dir, "a_deals.csv", A_DEALS.replace('"$12,400.00"', f'"{raw}"'))
     st = small.state()
     pipeline.stage_into(small, st)
     m = pipeline.match(small, st)
@@ -96,7 +102,7 @@ def test_an_amount_that_cant_be_read_fails_the_tie_out(small: Workspace) -> None
     assert not tie.ok
     assert tie.failures[:2] == [
         "1 deal amounts could not be read, so they are in neither total",
-        "crm_a:deal:10: '12.400,00' could not be read",
+        f"crm_a:deal:10: '{raw}' could not be read",
     ]
 
 

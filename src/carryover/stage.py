@@ -66,8 +66,8 @@ class Staged:
     already_staged: Counter[tuple[str, str]] = field(default_factory=Counter)
 
 
-# An updated time later than now plus this is a typo, not a change: it's listed and kept out of the watermark, so one
-# bad date can't stop every later delta from reading anything.
+# An updated time later than now plus this is a typo, not a change: it's listed and dropped, so one bad date can't
+# freeze the watermark or outrank the row that corrects it.
 FUTURE_SLACK = dt.timedelta(days=1)
 
 # Transforms that turn text into a typed value. Every value they touch "changes", so they aren't counted as rewrites.
@@ -190,14 +190,12 @@ def stage(
                     out.already_staged[(source, entity)] += 1
                     continue
                 if isinstance(r, Record) and r.updated_at and r.updated_at > future:
-                    out.issues.append(
-                        Issue(
-                            r.key,
-                            spec.updated or "updated_at",
-                            str(r.updated_at),
-                            "in the future; not used for the watermark",
-                        )
-                    )
+                    # A typo, not a change. Kept, it would win every `newest` field and make the corrected row look
+                    # older forever; dropped, the row ranks as oldest and the next real row replaces it.
+                    field_ = spec.updated or "updated_at"
+                    out.issues.append(Issue(r.key, field_, str(r.updated_at), "in the future; dropped"))
+                    r.values.pop(field_, None)
+                    r.updated_at = None
                 out.rows_read[(source, entity)] += 1
                 if isinstance(r, Reject):
                     out.rejects.append(r)

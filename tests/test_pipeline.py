@@ -195,10 +195,17 @@ def test_the_watermark_never_drops_a_new_row_or_freezes(small: Workspace, tmp_pa
     assert any(i.key == "crm_b:b9" and "future" in i.reason for i in st.issues())
     tg.apply(p, "run-2")
 
+    # The next delta has a new row, and b9 again with its date (and company) corrected: the correction replaces it.
     write(
         delta,
         "b_contacts.csv",
-        "id,name,email,mobile,org,modified\nb10,Ada Kim,ada@kim.dev,,Kim Labs,2026-07-01 09:00\n",
+        """
+        id,name,email,mobile,org,modified
+        b9,Noor Haddad,noor@haddad.io,,Haddad Design,2026-07-01 08:30
+        b10,Ada Kim,ada@kim.dev,,Kim Labs,2026-07-01 09:00
+        """,
     )
     st, _, _, p = run(small, delta)
     assert [o.keys for o in p.ops if o.action == "create"] == [["crm_b:b10"]]
+    assert [o.values.get("company") for o in p.ops if o.action == "update"] == ["Haddad Design"]
+    assert not any(i.key == "crm_b:b9" for i in st.issues())  # issues follow the stored version of the row

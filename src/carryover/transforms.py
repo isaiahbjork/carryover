@@ -148,7 +148,8 @@ def phone(v: Any, arg: Any, ctx: Ctx) -> Any:
     opts = arg if isinstance(arg, dict) else {}
     region = str(ctx.values.get(opts.get("region_from", "")) or opts.get("default", "US"))
     # A source with no country column can still hold national numbers from abroad: try these regions next.
-    regions = [region] + [r for r in opts.get("fallback", []) if r != region]
+    fallback = opts.get("fallback") or []
+    regions = [region] + [r for r in ([fallback] if isinstance(fallback, str) else fallback) if r != region]
     n = None
     for r in regions:
         try:
@@ -209,19 +210,27 @@ def money(v: Any, arg: Any, _ctx: Ctx) -> Any:
 
     Separators are read strictly, because a wrong guess here is a wrong total that still ties out: thousands separators
     must sit every three digits, and a value that only makes sense with a decimal comma ('1.234,56', '12,5') is listed
-    as unreadable, not read as 1.23 or 125. Exports that write a decimal comma use {money: {decimal: ","}}."""
+    as unreadable, not read as 1.23 or 125. Three digits after the point ('12.400') could be either, so it's refused
+    too. Exports that write a decimal comma use {money: {decimal: ","}}."""
     if blank(v):
         return None
     if isinstance(v, int | float | Decimal) and not isinstance(v, bool):  # spreadsheet cells arrive typed
         d = Decimal(str(v))
+        q = d.quantize(Decimal("0.01"))
+        if isinstance(v, float) and abs(d - q) < Decimal("0.000001"):
+            return q  # float noise from a formula: 1349.9999999999998
     else:
         dec = arg.get("decimal", ".") if isinstance(arg, dict) else "."
         group = "," if dec == "." else "."
         s = re.sub(r"[\s\u00a0\u202f']+", " ", CURRENCY_MARKS.sub("", str(v))).strip()
         g, d_ = re.escape(group), re.escape(dec)
-        if not re.fullmatch(rf"-?\s?(\d{{1,3}}(?:(?:{g}|\s)\d{{3}})+|\d+)(?:{d_}\d+)?", s):
-            hint = '; for a decimal comma, set money: {decimal: ","}' if dec == "." and "," in s else ""
+        m = re.fullmatch(rf"-?\s?(\d{{1,3}}(?:(?:{g}|\s)\d{{3}})+|\d+)(?:{d_}(\d+))?", s)
+        hint = '; for a decimal comma, set money: {decimal: ","}' if dec == "." else ""
+        if not m:
+            hint = hint if "," in s else ""
             raise Invalid(f"'{v}' is not an amount read with \"{dec}\" as the decimal point{hint}")
+        if m.group(2) is not None and len(m.group(2)) == 3:
+            raise Invalid(f"'{v}' could be a decimal or thousands; three digits after \"{dec}\" are not read{hint}")
         d = Decimal(re.sub(rf"{g}|\s", "", s).replace(dec, "."))
     if not d.is_finite():
         raise Invalid(f"'{v}' is not an amount")

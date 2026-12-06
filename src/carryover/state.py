@@ -16,7 +16,7 @@ from typing import Any
 import duckdb
 
 from carryover.schema import Entity, decode, encode
-from carryover.stage import FUTURE_SLACK, Issue, Record, Reject, Staged
+from carryover.stage import Issue, Record, Reject, Staged
 
 SCHEMA = [
     "CREATE TABLE IF NOT EXISTS records (key TEXT PRIMARY KEY, source TEXT, entity TEXT, updated_at TIMESTAMP,"
@@ -67,8 +67,6 @@ class State:
         today's rows, so the next plan doesn't undo today's changes. Returns new, changed and older row counts."""
         con = self.con
         con.execute("BEGIN")
-        if kind == "full":
-            con.execute("DELETE FROM issues")
         stored = {k: (v, u) for k, v, u in con.execute("SELECT key, vals, updated_at FROM records").fetchall()}
         rows, new, changed, older = [], 0, 0, 0
         for entity, recs in staged.records.items():
@@ -98,10 +96,21 @@ class State:
             _insert(con, "rejects", rej)
         if rows:
             con.execute("DELETE FROM rejects WHERE key IN (SELECT key FROM records)")
-        _insert(con, "issues", [(i.key, i.field, i.value, i.reason, label) for i in staged.issues], replace=False)
-        horizon = dt.datetime.now(dt.UTC).replace(tzinfo=None) + FUTURE_SLACK
+        # A row's issues describe the stored version of it, so they're replaced along with the row (and a row that
+        # was older than what's stored leaves both alone).
+        kept = sorted({r[0] for r in rows} | {x[0] for x in rej})
+        for i in range(0, len(kept), 1000):
+            chunk = kept[i : i + 1000]
+            con.execute(f"DELETE FROM issues WHERE key IN ({', '.join('?' * len(chunk))})", chunk)
+        kept_set = set(kept)
+        _insert(
+            con,
+            "issues",
+            [(i.key, i.field, i.value, i.reason, label) for i in staged.issues if i.key in kept_set],
+            replace=False,
+        )
         for stream, value in con.execute(
-            "SELECT source || '.' || entity, max(updated_at) FROM records WHERE updated_at <= ? GROUP BY 1", [horizon]
+            "SELECT source || '.' || entity, max(updated_at) FROM records GROUP BY 1"
         ).fetchall():
             if value is not None:
                 _insert(con, "watermarks", [(stream, value)])

@@ -169,6 +169,8 @@ survivorship:
     email: priority
     company: priority
     owner: priority
+    lifecycle_stage:               # a stage only moves forward, whichever system saw it last
+      furthest: [Other, Subscriber, Lead, Marketing Qualified Lead, Sales Qualified Lead, Opportunity, Customer]
     lead_source: oldest
     created_at: oldest
 

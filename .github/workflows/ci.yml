@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: carryover
+          POSTGRES_PASSWORD: carryover
+          POSTGRES_DB: carryover_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U carryover"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      CARRYOVER_TEST_POSTGRES: postgresql://carryover:carryover@localhost:5432/carryover_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - run: uv sync --locked
+      - run: uv run ruff format --check src tests
+      - run: uv run ruff check src tests
+      - run: uv run mypy src
+      - run: uv run pytest
+      - name: The sample migration reconciles, and dedupe stays above its gate
+        run: |
+          uv run carryover plan --show 0
+          uv run carryover apply
+          uv run carryover plan --delta data/sample/day2 --show 0
+          uv run carryover apply
+          uv run carryover report --check
+          uv run carryover eval --min-precision 0.995 --min-recall 0.96

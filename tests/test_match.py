@@ -152,3 +152,17 @@ def test_survivorship_rules_and_nothing_lost() -> None:
     assert (g.values["title"], g.values["mobile"]) == ("Owner", "+17205550102")  # newest
     assert g.values["additional_phones"] == ["+13035550101"]
     assert g.values["created_at"] == old
+
+
+def test_lifecycle_only_moves_forward() -> None:
+    from carryover.config import Furthest
+
+    old, new = dt.datetime(2025, 1, 1), dt.datetime(2026, 1, 1)
+    recs = [
+        rec("pd:1", "Ann", "Lee", lifecycle_stage="Customer", updated_at=old),
+        rec("hs:1", "Ann", "Lee", lifecycle_stage="Lead", updated_at=new),
+    ]
+    rules = Survivorship(
+        source_priority=["pd", "hs"], fields={"lifecycle_stage": Furthest(furthest=["Lead", "Customer"])}
+    )
+    assert survive(recs, rules).values["lifecycle_stage"] == "Customer"

@@ -98,10 +98,16 @@ class ExcludeRule(Strict):
 Rule = Literal["newest", "oldest", "priority"]
 
 
+class Furthest(Strict):
+    """The value furthest along an ordered list, such as a lifecycle stage, which only ever moves forward."""
+
+    furthest: list[str]
+
+
 class Survivorship(Strict):
     source_priority: list[str]
     default: Rule = "newest"
-    fields: dict[str, Rule] = Field(default_factory=dict)
+    fields: dict[str, Rule | Furthest] = Field(default_factory=dict)
 
 
 class Points(Strict):

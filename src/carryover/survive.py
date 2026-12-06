@@ -4,6 +4,7 @@ Rules (mapping.yml, `survivorship`):
 - newest:   the value from the most recently updated record that has one
 - oldest:   the value from the earliest created record that has one (first touch, original create date)
 - priority: the value from the highest-ranked source that has one; ties go to the newest
+- furthest: the value furthest along a given order (a lifecycle stage only moves forward)
 
 Two refinements apply to every rule. A name spelled with its accents beats the same name without them (José over
 Jose), because exports drop accents but never add them. And nothing is thrown away: every other email address and
@@ -16,7 +17,7 @@ import datetime as dt
 from dataclasses import dataclass, field
 from typing import Any
 
-from carryover.config import Survivorship
+from carryover.config import Furthest, Survivorship
 from carryover.match.keys import phone_key
 from carryover.schema import CONTACT_FIELDS
 from carryover.stage import Record
@@ -41,10 +42,14 @@ def _created(r: Record) -> dt.datetime:
     return r.values.get("created_at") or r.updated_at or EPOCH
 
 
-def pick(recs: list[Record], f: str, rule: str, rank: dict[str, int]) -> Record | None:
+def pick(recs: list[Record], f: str, rule: str | Furthest, rank: dict[str, int]) -> Record | None:
     have = [r for r in recs if not blank(r.values.get(f))]
     if not have:
         return None
+    if isinstance(rule, Furthest):
+        # Values not in the list count as the start of it; ties go to the newest record.
+        order = {v: i for i, v in enumerate(rule.furthest)}
+        return max(have, key=lambda r: (order.get(str(r.values[f]), -1), _updated(r), r.key))
     if rule == "newest":
         return max(have, key=lambda r: (_updated(r), -rank[r.source], r.key))
     if rule == "oldest":

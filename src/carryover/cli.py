@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import secrets
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -97,6 +98,8 @@ def plan_cmd(
         f"{_n(staged['changed'])} changed, {_n(staged['rejected'])} rejected"
         + (f", {_n(staged['older'])} older than what's staged (kept the newer)" if staged["older"] else "")
     )
+    if staged["already_staged"]:
+        typer.echo(f"  skipped {_n(staged['already_staged'])} rows already staged (at or below the watermark)")
     typer.echo("")
     typer.echo(f"  {'':<10}{'create':>8}{'update':>8}{'merge':>8}{'unchanged':>11}")
     for entity, c in p.counts().items():
@@ -136,7 +139,7 @@ def apply(
     if tg.url != p.target:
         typer.echo(f"This plan was made for {p.target}, not {tg.url}.", err=True)
         raise typer.Exit(2)
-    run_id = "run-" + dt.datetime.now(dt.UTC).strftime("%Y%m%d-%H%M%S")
+    run_id = "run-" + dt.datetime.now(dt.UTC).strftime("%Y%m%d-%H%M%S-") + secrets.token_hex(2)
     try:
         r = tg.apply(p, run_id)
     except TargetError as e:
@@ -186,14 +189,16 @@ def eval_cmd(
     min_precision: Annotated[float, typer.Option(help="Exit 1 below this automatic-merge precision.")] = 0.0,
     min_recall: Annotated[float, typer.Option(help="Exit 1 below this automatic-merge recall.")] = 0.0,
 ) -> None:
-    """Score the clusters against labeled truth: pairwise precision and recall, and recall per planted difference."""
+    """Score the matcher against labeled truth: pairwise precision and recall, and recall per planted difference.
+    decisions.yml is left out, so "merged automatically" is the matcher's own work."""
     from dataclasses import asdict
 
     from carryover.evaluate import evaluate
+    from carryover.match.cluster import Decisions
 
     ws = _ws(mapping)
     st = ws.state()
-    m = pipeline.match(ws, st)
+    m = pipeline.match(ws, st, decisions=Decisions())  # the matcher alone: decisions.yml would count people's answers
     st.close()
     ev = evaluate(m.clusters, m.review, truth)
     out = asdict(ev) | {"auto_f1": ev.auto.f1, "reviewed_f1": ev.reviewed.f1}

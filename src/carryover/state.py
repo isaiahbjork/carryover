@@ -1,7 +1,8 @@
 """The workspace (.carryover/state.duckdb): every staged source row, the rejects, and a watermark per source.
 
 A full run replaces it from the exports. An incremental run (`plan --delta DIR`) reads only rows updated after the
-watermark and upserts them, so matching always sees every record, old and new, while reading only what changed.
+watermark (plus any row it has never seen) and upserts them, so matching always sees every record, old and new, while
+reading only what changed.
 """
 
 from __future__ import annotations
@@ -15,7 +16,7 @@ from typing import Any
 import duckdb
 
 from carryover.schema import Entity, decode, encode
-from carryover.stage import Issue, Record, Reject, Staged
+from carryover.stage import FUTURE_SLACK, Issue, Record, Reject, Staged
 
 SCHEMA = [
     "CREATE TABLE IF NOT EXISTS records (key TEXT PRIMARY KEY, source TEXT, entity TEXT, updated_at TIMESTAMP,"
@@ -54,6 +55,10 @@ class State:
 
     def watermarks(self) -> dict[str, dt.datetime]:
         return dict(self.con.execute("SELECT stream, value FROM watermarks").fetchall())
+
+    def versions(self) -> dict[str, dt.datetime | None]:
+        """Each staged row's updated time, by key: what an incremental sync compares a delta row against."""
+        return dict(self.con.execute("SELECT key, updated_at FROM records").fetchall())
 
     def save(self, staged: Staged, kind: str, folder: str, label: str) -> dict[str, int]:
         """Store a staging run: each row replaces the stored row with its key, unless the stored one is newer.
@@ -94,8 +99,9 @@ class State:
         if rows:
             con.execute("DELETE FROM rejects WHERE key IN (SELECT key FROM records)")
         _insert(con, "issues", [(i.key, i.field, i.value, i.reason, label) for i in staged.issues], replace=False)
+        horizon = dt.datetime.now(dt.UTC).replace(tzinfo=None) + FUTURE_SLACK
         for stream, value in con.execute(
-            "SELECT source || '.' || entity, max(updated_at) FROM records GROUP BY 1"
+            "SELECT source || '.' || entity, max(updated_at) FROM records WHERE updated_at <= ? GROUP BY 1", [horizon]
         ).fetchall():
             if value is not None:
                 _insert(con, "watermarks", [(stream, value)])

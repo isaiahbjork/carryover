@@ -12,8 +12,9 @@ from carryover import pipeline
 from carryover import report as rep
 from carryover.match.cluster import Decision, Decisions
 from carryover.pipeline import Workspace
+from carryover.targets.base import TargetError
 from carryover.targets.sql import StalePlan
-from tests.conftest import write
+from tests.conftest import B_CONTACTS, write
 
 
 def run(ws: Workspace, delta: Path | None = None):  # type: ignore[no-untyped-def]
@@ -70,6 +71,15 @@ def test_applying_the_same_plan_twice_does_nothing(small: Workspace) -> None:
     assert len(tg.snapshot().records["contacts"]) == 5
 
 
+def test_a_write_the_database_refuses_rolls_back_and_says_so(small: Workspace) -> None:
+    _, _, tg, p = run(small)
+    tg.apply(p, "run-1")
+    before = tg.snapshot().fingerprint()
+    with pytest.raises(TargetError, match="nothing was applied"):
+        tg.apply(p, "run-1")  # the run id is taken: the database refuses, and the error says what happened
+    assert tg.snapshot().fingerprint() == before
+
+
 def test_a_plan_made_before_the_target_changed_is_refused(small: Workspace) -> None:
     _, _, tg, p1 = run(small)
     write(
@@ -109,6 +119,27 @@ def test_review_decisions_merge_and_split_records_already_in_the_target(small: W
     assert m.review == []  # decided pairs don't come back
     assert rep.build(small, small.state(), m, tg).ok
 
+    # And back again. The target is now as it was before the first merge, but this is a new plan, not that one: it
+    # merges, and the split-off record's id (merged away before) is never handed out twice.
+    Decisions([Decision(a="crm_a:3", b="crm_b:b3", decision="same", by="maya", at=now)]).save(small.decisions_path)
+    _, m, tg, p = run(small)
+    assert [o.action for o in p.ops if o.entity == "contacts"] == ["merge", "update"]
+    assert tg.apply(p, "run-4").applied == len(p.ops)
+    assert len(tg.snapshot().records["contacts"]) == 4
+    assert rep.build(small, small.state(), m, tg).ok
+
+
+def test_a_shared_email_with_different_first_names_waits_for_a_person(small: Workspace) -> None:
+    # Without the shared company, Anne and Mark score 6 - 4 = 2: below the review band. They still share a personal
+    # email, which can't be on two records, so the pair is queued rather than moved as two people.
+    write(
+        small.mapping.data_dir,
+        "b_contacts.csv",
+        B_CONTACTS.replace("anne.park@gmail.com,,Park Dental", "anne.park@gmail.com,,"),
+    )
+    _, m, _, _ = run(small)
+    assert [(i.score.a, i.score.b, i.score.points) for i in m.review] == [("crm_a:3", "crm_b:b3", 2)]
+
 
 def test_incremental_sync_reads_only_rows_past_the_watermark(small: Workspace, tmp_path: Path) -> None:
     _, _, tg, p = run(small)
@@ -138,3 +169,36 @@ def test_incremental_sync_reads_only_rows_past_the_watermark(small: Workspace, t
     st, _, tg, p = run(small)
     assert p.ops == []
     assert st.stagings()[-1]["kind"] == "full"
+
+
+def test_the_watermark_never_drops_a_new_row_or_freezes(small: Workspace, tmp_path: Path) -> None:
+    _, _, tg, p = run(small)
+    tg.apply(p, "run-1")
+    delta = tmp_path / "delta"
+    delta.mkdir()
+    # crm_b's watermark is 2026-04-01 08:00 (b1). b7 has the same minute, b8 is older: both are new rows. b9's date is
+    # a typo far in the future.
+    write(
+        delta,
+        "b_contacts.csv",
+        """
+        id,name,email,mobile,org,modified
+        b7,Lena Ortiz,lena@ortiz.co,,Ortiz Tile,2026-04-01 08:00
+        b8,Sam Reyes,sam@reyesbuild.com,,Reyes Build,2026-03-20 08:00
+        b9,Noor Haddad,noor@haddad.io,,Haddad,2099-01-01 08:00
+        """,
+    )
+    st, _, tg, p = run(small, delta)
+    assert st.stagings()[-1]["rows_read"] == {"crm_b.contacts": 3}
+    assert sorted(k for o in p.ops if o.action == "create" for k in o.keys) == ["crm_b:b7", "crm_b:b8", "crm_b:b9"]
+    assert st.watermarks()["crm_b.contacts"] == dt.datetime(2026, 4, 1, 8, 0)  # 2099 is listed, not used
+    assert any(i.key == "crm_b:b9" and "future" in i.reason for i in st.issues())
+    tg.apply(p, "run-2")
+
+    write(
+        delta,
+        "b_contacts.csv",
+        "id,name,email,mobile,org,modified\nb10,Ada Kim,ada@kim.dev,,Kim Labs,2026-07-01 09:00\n",
+    )
+    st, _, _, p = run(small, delta)
+    assert [o.keys for o in p.ops if o.action == "create"] == [["crm_b:b10"]]

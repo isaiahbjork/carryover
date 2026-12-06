@@ -12,6 +12,7 @@ from __future__ import annotations
 import datetime as dt
 import hashlib
 import json
+import secrets
 from collections import Counter
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -124,7 +125,8 @@ def make_plan(
     state: TargetState,
     target_url: str,
 ) -> Plan:
-    taken = {rid for e in state.records.values() for rid in e}
+    # Ids merged away stay retired: a record split off later gets a new id, so the merge ledger stays true.
+    taken = {rid for e in state.records.values() for rid in e} | set(state.merged)
     ops: list[Op] = []
     unchanged: Counter[str] = Counter()
     keymap: dict[str, str] = {}  # source key -> target id, as it will be after this plan
@@ -262,13 +264,23 @@ def make_plan(
         + ops
     )
     base = state.fingerprint()
-    seed = hashlib.sha256((base + json.dumps([(o.action, o.entity, o.id) for o in all_ops])).encode()).hexdigest()[:12]
+    made_at = dt.datetime.now(dt.UTC)
+    # Unique per plan, even for the same ops against the same target state: if the target comes back to an earlier
+    # state (merge, split, merge again), the new plan must not look applied because an old one with its ops was.
+    seed = hashlib.sha256(
+        (
+            base
+            + made_at.isoformat()
+            + secrets.token_hex(8)
+            + json.dumps([(o.action, o.entity, o.id) for o in all_ops])
+        ).encode()
+    ).hexdigest()[:12]
     for o in all_ops:
         o.op_id = _op_id(seed, o)
     return Plan(
         plan_id=seed,
         base=base,
-        made_at=dt.datetime.now(dt.UTC).isoformat(timespec="seconds"),
+        made_at=made_at.isoformat(timespec="seconds"),
         target=target_url,
         ops=all_ops,
         unchanged=dict(unchanged),

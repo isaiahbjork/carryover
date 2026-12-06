@@ -187,9 +187,12 @@ def score(a: View, b: View, idx: Index, cfg: Matching) -> Score:
         else:
             add(0, f"different company ({a.company} / {b.company})")
 
+    # Two records with one personal email can't both move (the report counts it as a double, and HubSpot allows one
+    # contact per email), so a pair that shares one goes to a person even when clashing first names sink its points.
+    same_email = bool(a.email_key) and a.email_key == b.email_key and not a.role
     if s.points >= cfg.merge_at and not s.conflict:
         s.decision = "merge"
-    elif s.points >= cfg.review_at:
+    elif s.points >= cfg.review_at or (s.conflict and same_email):
         s.decision = "review"
     return s
 

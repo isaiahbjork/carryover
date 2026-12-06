@@ -187,13 +187,19 @@ class SqlTarget:
         self.q("UPDATE carryover_keys SET record_id = ? WHERE record_id = ?", [o.into, o.id])
         self.q("DELETE FROM carryover_provenance WHERE record_id = ?", [o.id])
         self.q("UPDATE carryover_merges SET into_id = ? WHERE into_id = ?", [o.into, o.id])
-        self.q("INSERT INTO carryover_merges VALUES (?, ?, ?, ?)", [o.id, o.into, run_id, now])
+        self.q(
+            "INSERT INTO carryover_merges VALUES (?, ?, ?, ?) ON CONFLICT (merged_id) DO UPDATE SET "
+            "into_id = excluded.into_id, run_id = excluded.run_id, merged_at = excluded.merged_at",
+            [o.id, o.into, run_id, now],
+        )
         self.q("DELETE FROM contacts WHERE id = ?", [o.id])
 
     def apply(self, plan: Plan, run_id: str) -> ApplyResult:
         now = dt.datetime.now(dt.UTC).replace(tzinfo=None, microsecond=0)
         self.begin()
         try:
+            if self.kind == "postgres":  # one apply at a time: a second waits here, then finds the target changed
+                self.q("SELECT pg_advisory_xact_lock(hashtext('carryover.apply'))")
             done = self.applied_ops(plan.plan_id)
             if not done and self.snapshot().fingerprint() != plan.base:
                 raise StalePlan("the target changed after this plan was made; run `carryover plan` again.")
@@ -242,6 +248,12 @@ class SqlTarget:
                 ],
             )
             self.commit()
+        except TargetError:
+            self.rollback()
+            raise
+        except Exception as e:
+            self.rollback()
+            raise TargetError(f"the database refused a write, so nothing was applied ({type(e).__name__}: {e})") from e
         except BaseException:
             self.rollback()
             raise

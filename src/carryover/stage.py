@@ -62,7 +62,13 @@ class Staged:
     rewrites: Counter[tuple[str, str, str]] = field(default_factory=Counter)
     # (source, entity) -> rows read from the file
     rows_read: Counter[tuple[str, str]] = field(default_factory=Counter)
+    # (source, entity) -> rows in a delta file that were already staged (at or below the watermark)
+    already_staged: Counter[tuple[str, str]] = field(default_factory=Counter)
 
+
+# An updated time later than now plus this is a typo, not a change: it's listed and kept out of the watermark, so one
+# bad date can't stop every later delta from reading anything.
+FUTURE_SLACK = dt.timedelta(days=1)
 
 # Transforms that turn text into a typed value. Every value they touch "changes", so they aren't counted as rewrites.
 PARSERS = {"datetime", "date", "money"}
@@ -146,11 +152,21 @@ def stage_row(
     return Record(key, source, entity, values, links, raw, updated if isinstance(updated, dt.datetime) else None)
 
 
-def stage(m: Mapping, data_dir: Path | None = None, since: dict[str, dt.datetime] | None = None) -> Staged:
-    """Stage every source in the mapping. With `since` (key "<source>.<entity>"), rows not updated after that time are
-    skipped: that's how an incremental sync reads only what changed since the last run."""
+def stage(
+    m: Mapping,
+    data_dir: Path | None = None,
+    since: dict[str, dt.datetime] | None = None,
+    known: dict[str, dt.datetime | None] | None = None,
+) -> Staged:
+    """Stage every source in the mapping.
+
+    With `since` (watermarks, key "<source>.<entity>") and `known` (each staged key's updated time), an incremental
+    sync skips a row only when it is at or below its stream's watermark AND that key is already staged at that time or
+    later. A row stamped in the same minute as the watermark, or late, but never seen before is still read."""
     out = Staged()
     base = data_dir or m.data_dir
+    known = known or {}
+    future = dt.datetime.now(dt.UTC).replace(tzinfo=None) + FUTURE_SLACK
     for source, src in m.sources.items():
         for entity, spec in src.entities():
             where = f"sources.{source}.{entity}"
@@ -162,9 +178,26 @@ def stage(m: Mapping, data_dir: Path | None = None, since: dict[str, dt.datetime
             for rid, cells in table.rows:
                 n_issues = len(out.issues)
                 r = stage_row(m, source, entity, spec, rid, cells, out)
-                if watermark and isinstance(r, Record) and r.updated_at and r.updated_at <= watermark:
+                if (
+                    watermark
+                    and isinstance(r, Record)
+                    and r.updated_at
+                    and r.updated_at <= watermark
+                    and (seen := known.get(r.key)) is not None
+                    and seen >= r.updated_at
+                ):
                     del out.issues[n_issues:]
+                    out.already_staged[(source, entity)] += 1
                     continue
+                if isinstance(r, Record) and r.updated_at and r.updated_at > future:
+                    out.issues.append(
+                        Issue(
+                            r.key,
+                            spec.updated or "updated_at",
+                            str(r.updated_at),
+                            "in the future; not used for the watermark",
+                        )
+                    )
                 out.rows_read[(source, entity)] += 1
                 if isinstance(r, Reject):
                     out.rejects.append(r)

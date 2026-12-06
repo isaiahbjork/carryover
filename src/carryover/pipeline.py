@@ -74,18 +74,25 @@ def stage_into(ws: Workspace, st: State, delta: Path | None = None) -> dict[str,
         staged = stage.stage(ws.mapping)
         counts = st.save(staged, "full", str(ws.mapping.data_dir), label)
     else:
-        staged = stage.stage(ws.mapping, data_dir=delta.resolve(), since=st.watermarks())
+        staged = stage.stage(ws.mapping, data_dir=delta.resolve(), since=st.watermarks(), known=st.versions())
         counts = st.save(staged, "delta", str(delta), label)
-    return {"rows_read": sum(staged.rows_read.values()), "rejected": len(staged.rejects), **counts}
+    return {
+        "rows_read": sum(staged.rows_read.values()),
+        "already_staged": sum(staged.already_staged.values()),
+        "rejected": len(staged.rejects),
+        **counts,
+    }
 
 
-def match(ws: Workspace, st: State) -> Matched:
+def match(ws: Workspace, st: State, decisions: Decisions | None = None) -> Matched:
+    """Score, cluster and survive. Uses decisions.yml unless `decisions` is given (eval passes none, to score the
+    matcher on its own)."""
     records = st.records()
     rejects = st.rejects()
     cfg = ws.mapping.matching
     idx = build_index(records["contacts"])
     scores = score_all(idx, cfg, candidate_pairs(idx, cfg))
-    clusters, review = cluster(idx, scores, Decisions.load(ws.decisions_path))
+    clusters, review = cluster(idx, scores, Decisions.load(ws.decisions_path) if decisions is None else decisions)
     by_key = {r.key: r for r in records["contacts"]}
     goldens = [survive([by_key[k] for k in c], ws.mapping.survivorship) for c in clusters]
     return Matched(records, rejects, idx, scores, clusters, review, goldens)

@@ -1,6 +1,7 @@
 """A test double for the slice of HubSpot's CRM API the adapter uses, answering in the shapes of the fixtures in
 tests/fixtures/hubspot. It enforces what the real API would: a bearer token, at most 100 inputs per batch, string
-property values, an existing unique property for idProperty, and one record per unique value."""
+property values, an existing unique property for idProperty, and one record per unique value. Batch endpoints answer
+207 (multi-status) with `results` and `errors` when only some inputs work, as the API reference documents."""
 
 from __future__ import annotations
 
@@ -22,11 +23,18 @@ class HubSpotDouble:
         self.associations: set[tuple[str, str]] = set()  # (deal id, contact id)
         self.merges: list[tuple[str, str]] = []
         self.requests: list[httpx.Request] = []
+        self.responses: list[httpx.Response] = []
         self.next_id = 500
         self.fail: Callable[[httpx.Request], httpx.Response | None] | None = None  # inject 429s or outages
+        self.reject: Callable[[dict[str, Any]], str | None] | None = None  # per batch input: an error message, or None
 
     def transport(self) -> httpx.MockTransport:
-        return httpx.MockTransport(self.handle)
+        def record(req: httpx.Request) -> httpx.Response:
+            res = self.handle(req)
+            self.responses.append(res)
+            return res
+
+        return httpx.MockTransport(record)
 
     def handle(self, req: httpx.Request) -> httpx.Response:
         self.requests.append(req)
@@ -42,6 +50,8 @@ class HubSpotDouble:
             return self.list(parts[3], parse_qs(req.url.query.decode()))
         if parts[:3] == ["crm", "v3", "objects"] and parts[4:] == ["batch", "upsert"]:
             return self.upsert(parts[3], body)
+        if parts[:3] == ["crm", "v3", "objects"] and parts[4:] == ["batch", "read"]:
+            return self.read(parts[3], body)
         if parts == ["crm", "v3", "objects", "contacts", "merge"]:
             return self.merge(body)
         if parts == ["crm", "v4", "associations", "deals", "contacts", "batch", "associate", "default"]:
@@ -88,8 +98,13 @@ class HubSpotDouble:
         inputs = body["inputs"]
         if len(inputs) > 100:
             return httpx.Response(400, json={"status": "error", "message": "Batch size must be 100 or fewer"})
-        results = []
+        results, errors = [], []
         for i in inputs:
+            if self.reject and (why := self.reject(i)):
+                errors.append(
+                    {"status": "error", "category": "VALIDATION_ERROR", "message": why, "context": {"id": [i["id"]]}}
+                )
+                continue
             prop = i["idProperty"]
             spec = self.properties[obj].get(prop)
             if not spec or not spec.get("hasUniqueValue"):
@@ -119,9 +134,35 @@ class HubSpotDouble:
                     "new": new,
                 }
             )
-        return httpx.Response(
-            200, json={"status": "COMPLETE", "results": results, "startedAt": NOW, "completedAt": NOW}
-        )
+        return self.batch(results, errors)
+
+    def batch(self, results: list[dict[str, Any]], errors: list[dict[str, Any]]) -> httpx.Response:
+        body: dict[str, Any] = {"status": "COMPLETE", "results": results, "startedAt": NOW, "completedAt": NOW}
+        if errors:
+            body |= {"numErrors": len(errors), "errors": errors}
+        return httpx.Response(207 if errors else 200, json=body)
+
+    def read(self, obj: str, body: Any) -> httpx.Response:
+        prop, inputs = body.get("idProperty", "hs_object_id"), body["inputs"]
+        if len(inputs) > 100:
+            return httpx.Response(400, json={"status": "error", "message": "Batch size must be 100 or fewer"})
+        results, errors = [], []
+        for i in inputs:
+            hit = [k for k, o in self.objects[obj].items() if str(o.get(prop, "")).lower() == str(i["id"]).lower()]
+            if not hit:
+                errors.append(
+                    {
+                        "status": "error",
+                        "category": "OBJECT_NOT_FOUND",
+                        "message": "Could not get some CONTACT objects, they may be deleted or not exist.",
+                        "context": {"ids": [i["id"]]},
+                    }
+                )
+                continue
+            o = self.objects[obj][hit[0]]
+            props = {p: o.get(p) for p in body.get("properties", [])} | {"hs_object_id": hit[0]}
+            results.append({"id": hit[0], "properties": props, "createdAt": NOW, "updatedAt": NOW, "archived": False})
+        return self.batch(results, errors)
 
     def merge(self, body: Any) -> httpx.Response:
         keep, gone = body["primaryObjectId"], body["objectIdToMerge"]

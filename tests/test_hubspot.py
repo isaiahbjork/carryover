@@ -11,6 +11,7 @@ import httpx
 import pytest
 
 from carryover import pipeline
+from carryover import report as rep
 from carryover.match.cluster import Decision, Decisions
 from carryover.pipeline import Workspace
 from carryover.targets.hubspot import HubSpotError, HubSpotTarget
@@ -81,6 +82,40 @@ def test_upsert_associate_and_rerun(small: Workspace, hs: HubSpotDouble) -> None
     # Read back, nothing to do; the same plan again is skipped from the ledger.
     assert pipeline.plan(small, m, tg).ops == []
     assert tg.apply(p, "run-2").skipped == len(p.ops)
+    # The report checks only what HubSpot holds (no notes, owners or created dates), and passes.
+    report = rep.build(small, small.state(), m, tg)
+    assert report.ok, rep.text(report)
+
+
+def test_an_email_already_in_the_portal_stops_before_anything_is_written(small: Workspace, hs: HubSpotDouble) -> None:
+    tg = target(small, hs)
+    tg.setup()
+    hs.objects["contacts"]["400"] = {"email": "maria@quarrybakery.com", "firstname": "Maria"}  # made by hand in HubSpot
+    same(small, "crm_a:3", "crm_b:b3")
+    _, p = plan(small, tg)
+    with pytest.raises(HubSpotError, match=r"maria@quarrybakery.com: HubSpot contact 400"):
+        tg.apply(p, "run-1")
+    assert list(hs.objects["contacts"]) == ["400"]
+    assert not any(r.url.path.endswith("/batch/upsert") for r in hs.requests)
+
+
+def test_a_partly_failed_batch_logs_only_what_hubspot_wrote(small: Workspace, hs: HubSpotDouble) -> None:
+    tg = target(small, hs)
+    tg.setup()
+    same(small, "crm_a:3", "crm_b:b3")
+    _, p = plan(small, tg)
+    hs.reject = lambda i: "Property values were not valid" if i["properties"].get("lastname") == "Lindqvist" else None
+    with pytest.raises(
+        HubSpotError, match=r"HubSpot wrote 3 of 4 contacts in a batch \(Property values were not valid\)"
+    ):
+        tg.apply(p, "run-1")
+    assert len(hs.objects["contacts"]) == 3 and hs.objects["deals"] == {}
+    multi = next(r for r in hs.responses if r.status_code == 207).json()
+    assert set(multi) == set(json.loads((FIXTURES / "batch_upsert_multistatus.json").read_text()))
+    hs.reject = None
+    r = tg.apply(p, "run-2")  # retries Theo and the deals, nothing twice
+    assert (r.applied, r.skipped) == (4, 3)
+    assert (len(hs.objects["contacts"]), len(hs.objects["deals"])) == (4, 3)
 
 
 def test_a_merge_uses_hubspots_merge_endpoint(small: Workspace, hs: HubSpotDouble) -> None:

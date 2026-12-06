@@ -135,6 +135,8 @@ class HubSpotTarget:
         raise HubSpotError(f"{method} {path}: still failing after retries ({r.status_code})")
 
     def ok(self, r: httpx.Response) -> dict[str, Any]:
+        """The body of a successful response. A batch endpoint answers 207 when only some inputs worked; the caller
+        reads `results` and `errors` for those."""
         if r.status_code >= 300:
             try:
                 msg = r.json().get("message", r.text)
@@ -272,6 +274,28 @@ class HubSpotTarget:
                 "HubSpot keeps one contact per email, and these records share one. Decide them in "
                 "`carryover review` (same or different people), plan again, then apply:\n  " + "\n  ".join(lines)
             )
+        # Contacts carryover didn't create are not in the snapshot; ask the portal for the emails about to be written.
+        writing = sorted(
+            {o.values["email"].lower() for o in plan.ops if o.entity == "contacts" and o.values.get("email")}
+        )
+        taken = []
+        for i in range(0, len(writing), BATCH):
+            body = {
+                "idProperty": "email",
+                "inputs": [{"id": e} for e in writing[i : i + BATCH]],
+                "properties": ["email", "carryover_id"],
+            }
+            res = self.ok(self.call("POST", "/crm/v3/objects/contacts/batch/read", body))  # 207: some not found
+            for r in res.get("results", []):
+                p = r.get("properties", {})
+                if not p.get("carryover_id"):
+                    taken.append(f"{p.get('email')}: HubSpot contact {r['id']}")
+        if taken:
+            raise HubSpotError(
+                "these emails already belong to HubSpot contacts that carryover didn't create, so writing them would "
+                "fail partway through. Merge or remove those contacts in HubSpot, or map the email elsewhere, then "
+                "apply again. Nothing was written:\n  " + "\n  ".join(taken)
+            )
 
     def apply(self, plan: Plan, run_id: str) -> ApplyResult:
         done = self.applied_ops(plan.plan_id)
@@ -287,9 +311,11 @@ class HubSpotTarget:
 
         for o in [o for o in todo if o.action == "merge"]:
             into, loser = self._hs_ids[o.into or ""], self._hs_ids[o.id]
-            self.ok(
+            res = self.ok(
                 self.call("POST", "/crm/v3/objects/contacts/merge", {"primaryObjectId": into, "objectIdToMerge": loser})
             )
+            self._hs_ids[o.into or ""] = str(res.get("id") or into)  # the merged record, for this run's associations
+            self._hs_ids.pop(o.id, None)
             keys.setdefault(o.into or "", set()).update(keys.pop(o.id, set()))
             self._log(
                 [
@@ -319,13 +345,15 @@ class HubSpotTarget:
                         }
                     )
                 res = self.ok(self.call("POST", f"/crm/v3/objects/{entity}/batch/upsert", {"inputs": inputs}))
+                written = set()
                 for r in res.get("results", []):
                     self._hs_ids[r["properties"]["carryover_id"]] = r["id"]
+                    written.add(r["properties"]["carryover_id"])
                 if entity == "deals":
                     assoc = [
                         {"from": {"id": self._hs_ids[o.id]}, "to": {"id": self._hs_ids[o.values["contact_id"]]}}
                         for o in chunk
-                        if o.values.get("contact_id") in self._hs_ids
+                        if o.id in written and o.values.get("contact_id") in self._hs_ids
                     ]
                     if assoc:
                         self.ok(
@@ -333,7 +361,17 @@ class HubSpotTarget:
                                 "POST", "/crm/v4/associations/deals/contacts/batch/associate/default", {"inputs": assoc}
                             )
                         )
-                self._log([{"plan_id": plan.plan_id, "op_id": o.op_id, "run_id": run_id} for o in chunk])
+                # Only what HubSpot confirmed goes in the ledger, so a re-run retries the rest.
+                self._log(
+                    [{"plan_id": plan.plan_id, "op_id": o.op_id, "run_id": run_id} for o in chunk if o.id in written]
+                )
+                failed = [o.id for o in chunk if o.id not in written]
+                if failed:
+                    why = "; ".join(str(e.get("message", e)) for e in res.get("errors", [])[:5]) or "no reason given"
+                    raise HubSpotError(
+                        f"HubSpot wrote {len(written)} of {len(chunk)} {entity} in a batch ({why}). The ones written are "
+                        f"in the ledger; fix the rest and apply again to retry only them: {', '.join(failed[:10])}"
+                    )
 
         skipped = len(plan.ops) - len(todo)
         self._log(

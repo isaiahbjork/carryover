@@ -135,9 +135,10 @@ def build(ws: Workspace, st: State, m: Matched, target: Target) -> Report:
     lost = []
     by_key = {r.key: r for r in recs["contacts"]}
     for rid, ks in members.items():
-        v = snap.records["contacts"].get(rid)
-        if v is None:
+        target_row = snap.records["contacts"].get(rid)
+        if target_row is None:
             continue
+        v = target_row
         rows = [by_key[k] for k in ks if k in by_key]
         for f in CONTACT_FIELDS:
             if blank(v.get(f)) and any(not blank(r.values.get(f)) for r in rows):
@@ -203,8 +204,12 @@ def build(ws: Workspace, st: State, m: Matched, target: Target) -> Report:
             "Deal totals tie out",
             not tie_fail,
             "; ".join(
-                f"{t['currency']} {_money(Decimal(t['source_total']))} in = {_money(Decimal(t['target_total']))} moved"
-                + (f" + {_money(Decimal(t['rejected_total']))} rejected" if Decimal(t["rejected_total"]) else "")
+                f"{t['currency']} {_money(Decimal(str(t['source_total'])))} in = {_money(Decimal(str(t['target_total'])))} moved"
+                + (
+                    f" + {_money(Decimal(str(t['rejected_total'])))} rejected"
+                    if Decimal(str(t["rejected_total"]))
+                    else ""
+                )
                 for t in totals
             ),
             tie_fail,
@@ -219,21 +224,21 @@ def build(ws: Workspace, st: State, m: Matched, target: Target) -> Report:
     orphans, lost_links = [], []
     for e in ("deals", "notes"):
         for rid, v in snap.records[e].items():
-            k = rid_to_key.get(rid)
-            r = rec_by_key.get(k or "")
-            if r is None:
+            src_key = rid_to_key.get(rid)
+            row = rec_by_key.get(src_key or "")
+            if row is None:
                 continue
             for link, col in (("contact", "contact_id"), ("deal", "deal_id")):
-                wanted = r.links.get(link, [])
+                wanted = row.links.get(link, [])
                 if not wanted or v.get(col):
                     continue
                 gone = [w for w in wanted if w in staged]
                 if gone:
-                    lost_links.append(f"{k}: {link} {gone[0]} was moved but isn't linked")
+                    lost_links.append(f"{src_key}: {link} {gone[0]} was moved but isn't linked")
                 why = "; ".join(
                     f"{w} was rejected: {rejected[w]}" if w in rejected else f"{w} is not in its export" for w in wanted
                 )
-                orphans.append({"entity": e, "id": rid, "key": k, "link": link, "why": why})
+                orphans.append({"entity": e, "id": rid, "key": src_key, "link": link, "why": why})
     checks.append(
         Check(
             "Links survive the move",

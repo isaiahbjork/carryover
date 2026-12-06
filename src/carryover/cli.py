@@ -96,8 +96,8 @@ def plan_cmd(
     )
     typer.echo("")
     typer.echo(f"  {'':<10}{'create':>8}{'update':>8}{'merge':>8}{'unchanged':>11}")
-    for e, c in p.counts().items():
-        typer.echo(f"  {e:<10}{_n(c['create']):>8}{_n(c['update']):>8}{_n(c['merge']):>8}{_n(c['unchanged']):>11}")
+    for entity, c in p.counts().items():
+        typer.echo(f"  {entity:<10}{_n(c['create']):>8}{_n(c['update']):>8}{_n(c['merge']):>8}{_n(c['unchanged']):>11}")
     shown = [o for o in p.ops if o.action != "create"][:show]
     if shown:
         typer.echo("")

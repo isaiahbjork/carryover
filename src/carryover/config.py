@@ -18,7 +18,10 @@ class ConfigError(Exception):
 
 
 def suggest(word: str, options: list[str] | tuple[str, ...]) -> str:
-    close = difflib.get_close_matches(word, list(options), n=1, cutoff=0.6)
+    w = word.lower().strip()
+    close = [o for o in options if o.lower().strip() == w]
+    close = close or difflib.get_close_matches(word, list(options), n=1, cutoff=0.6)
+    close = close or [o for o in options if len(o) >= 3 and (w.startswith(o.lower()) or o.lower().startswith(w))]
     return f" Did you mean '{close[0]}'?" if close else ""
 
 
@@ -35,12 +38,11 @@ class FieldSpec(Strict):
     # A column, or a list of columns where the first non-empty one wins ("Email - Work", then "Email - Other").
     from_: str | list[str] | None = Field(default=None, alias="from")
     const: str | None = None
+    transforms: list[TransformSpec] = Field(default_factory=lambda: list[TransformSpec](["trim"]))
 
     @property
     def columns(self) -> list[str]:
         return [] if self.from_ is None else [self.from_] if isinstance(self.from_, str) else list(self.from_)
-
-    transforms: list[TransformSpec] = Field(default_factory=lambda: ["trim"])
 
     @model_validator(mode="after")
     def one_source(self) -> FieldSpec:

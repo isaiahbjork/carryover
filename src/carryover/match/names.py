@@ -41,9 +41,9 @@ NICKNAMES: dict[str, set[str]] = {}
 for group in re.split(r"\s*[|\n]\s*", _GROUPS.strip()):
     if not group:
         continue
-    canon, _, nicks = group.partition(":")
-    for n in [canon.strip(), *nicks.split()]:
-        NICKNAMES.setdefault(n, set()).add(canon.strip())
+    formal, _, nicks = group.partition(":")
+    for n in [formal.strip(), *nicks.split()]:
+        NICKNAMES.setdefault(n, set()).add(formal.strip())
 
 # Given names common enough that a one-letter difference between two of them means two people, not a typo
 # (Mary and Mark, Dana and Diana). Everything in the nickname table counts too.

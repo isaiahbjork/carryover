@@ -17,6 +17,7 @@ import random
 import re
 import unicodedata
 from collections import Counter, defaultdict
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -668,7 +669,7 @@ def ts(d: dt.datetime, seconds: bool = False) -> str:
     return d.strftime("%Y-%m-%d %H:%M:%S" if seconds else "%Y-%m-%d %H:%M")
 
 
-def write_csv(path: Path, header: list[str], rows: list[list[object]], bom: bool = False) -> None:
+def write_csv(path: Path, header: list[str], rows: Sequence[Sequence[object]], bom: bool = False) -> None:
     """HubSpot-style files get a byte-order mark and CRLF line endings; the others are plain UTF-8."""
     path.parent.mkdir(parents=True, exist_ok=True)
     buf = io.StringIO()
@@ -948,7 +949,7 @@ def generate(out: Path, seed: int = SEED) -> dict[str, int]:
     for r in pd:
         if r.person and r.person.id not in first_pd:
             first_pd[r.person.id] = r
-    deal_rows_meta = []
+    deal_rows_meta: list[str] = []
     for r in pd:
         if r.person is None or rng.random() > 0.6:
             continue

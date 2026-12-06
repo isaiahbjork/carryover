@@ -160,14 +160,14 @@ def report_page(r: dict[str, Any], base_url: str) -> str:
     nr = r["null_rates"]
     sources = list(nr["before"])
     head = "".join(f"<th class=num>{h(s)}</th>" for s in sources)
-    rows = ""
+    null_rows = ""
     for f in nr["fields"]:
         cells = ""
         for s in sources:
             v = nr["before"][s].get(f, 0)
             cells += f"<td class='num{' zero' if v >= 0.999 else ''}'>{'—' if v >= 0.999 else pct(v)}</td>"
         a = nr["after"].get(f, 0)
-        rows += f"<tr><td class=k>{h(f)}</td>{cells}<td class=num>{pct(a)}</td></tr>"
+        null_rows += f"<tr><td class=k>{h(f)}</td>{cells}<td class=num>{pct(a)}</td></tr>"
 
     orphans = "".join(
         f"<tr><td>{h(o['entity'][:-1])}</td><td class=k>{h(o['key'])}</td><td>{h(o['why'])}</td></tr>"
@@ -248,7 +248,7 @@ mapping.yml leaves unmapped on purpose.</p>
 <p class="sub">Share of rows with each contact field empty, per source as exported and in the target after merging.
 A dash means the source has no such column.</p>
 <div class="scroll"><table class="tbl"><thead><tr><th>Field</th>{head}<th class=num>target</th></tr></thead>
-<tbody>{rows}</tbody></table></div>
+<tbody>{null_rows}</tbody></table></div>
 
 <h2>Merged records</h2>
 <p class="sub">{n(cl["records"])} contact rows became {n(cl["people"])} people: {sizes}. The largest:</p>

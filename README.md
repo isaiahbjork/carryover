@@ -55,7 +55,7 @@ flowchart LR
 | File | What it does |
 |---|---|
 | [`config.py`](src/carryover/config.py) | `mapping.yml` as pydantic models. A typo fails at load with its path and a suggestion: `sources.hubspot.contacts.fields.emial: 'emial' is not a contacts field. Did you mean 'email'?` |
-| [`transforms.py`](src/carryover/transforms.py) | `trim`, `name_case`, `fix_encoding`, `email`, `phone` (to E.164, in the row's country), `datetime`, `money` (separators read strictly: `1.234,56` is refused unless the source sets `decimal: ","`), `country`, `html_text`, `map`. A value a transform can't use is dropped from its field and listed, never guessed. Unknown transforms and options fail at load. |
+| [`transforms.py`](src/carryover/transforms.py) | `trim`, `name_case`, `fix_encoding`, `email`, `phone` (to E.164, in the row's country), `datetime`, `money` (separators read strictly: `1.234,56` is refused unless the source sets `decimal: ","`, and `12.400`, which could be either, is always refused), `country`, `html_text`, `map`. A value a transform can't use is dropped from its field and listed, never guessed. Unknown transforms and options fail at load. |
 | [`stage.py`](src/carryover/stage.py), [`readers.py`](src/carryover/readers.py) | Every row becomes a record in the target's terms, keeping its raw cells, or a reject with a reason. |
 | [`match/`](src/carryover/match) | Blocking keys, the points for each kind of evidence, nicknames and typos, and clustering that holds back any join that would put two different first names in one record. |
 | [`survive.py`](src/carryover/survive.py) | One record per person, field by field (`newest`, `oldest`, `priority`, `furthest`), with the source row of every value. |
@@ -73,7 +73,7 @@ flowchart LR
 
 **Nothing is dropped silently.** Rejected rows keep their reason, dropped values keep theirs, columns that `mapping.yml` leaves out are listed in the report, and a merged record keeps the emails and phone numbers that lost (`additional_emails`, `additional_phones`). The report fails if a merged record has an empty field that one of its rows had.
 
-**Incremental by watermark.** `plan --delta DIR` reads the rows updated after the last run's watermark for that source, plus any row it has never seen (one stamped in the watermark's own minute, or late), adds them to the workspace, and matches them against everything. A date more than a day in the future is listed as a problem and kept out of the watermark, so one typo can't stop later syncs. On the sample's day 2, 143 rows came in: 80 contacts updated, 30 created (40 sign-ups, of which 10 were already in Pipedrive and 3 arrived twice from a webhook), and 30 deals moved on. Running the same delta again reads 0 rows.
+**Incremental by watermark.** `plan --delta DIR` reads the rows updated after the last run's watermark for that source, plus any row it has never seen (one stamped in the watermark's own minute, or late), adds them to the workspace, and matches them against everything. A date more than a day in the future is listed as a problem and dropped, so one typo can't freeze later syncs or outrank the row that corrects it. On the sample's day 2, 143 rows came in: 80 contacts updated, 30 created (40 sign-ups, of which 10 were already in Pipedrive and 3 arrived twice from a webhook), and 30 deals moved on. Running the same delta again reads 0 rows.
 
 ## Accuracy
 
@@ -111,7 +111,7 @@ PASS  Links survive the move: 30 deals and notes point at a person or deal that 
 PASS  A second run changes nothing: a fresh plan against the target has no operations
 ```
 
-The $181,709.87 is twelve open deals in a pipeline stage retired in 2022, which `mapping.yml` leaves unmapped on purpose so the report shows exactly which money didn't move and why. An amount that couldn't be read fails the tie-out, because it would be missing from both sides and the sums would still agree. [`tests/test_report.py`](tests/test_report.py) tampers with the target eight ways after a clean apply and checks that the right check fails each time. The report also lists empty-field rates per source before and after, rejected rows by reason, values dropped by transforms, the largest merged records and the run ledger.
+The $181,709.87 is twelve open deals in a pipeline stage retired in 2022, which `mapping.yml` leaves unmapped on purpose so the report shows exactly which money didn't move and why. An amount that couldn't be read fails the tie-out, because it would be missing from both sides and the sums would still agree. [`tests/test_report.py`](tests/test_report.py) tampers with the target nine ways after a clean apply and checks that the right check fails each time. The report also lists empty-field rates per source before and after, rejected rows by reason, values dropped by transforms, the largest merged records and the run ledger.
 
 ## mapping.yml
 

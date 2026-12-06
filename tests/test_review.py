@@ -37,6 +37,12 @@ def test_the_page_saves_a_decision(small: Workspace, server: str) -> None:
     assert (d.a, d.b, d.decision, d.by) == ("crm_a:3", "crm_b:b3", "same", "maya")
 
 
+def test_an_unknown_decision_is_refused(small: Workspace, server: str) -> None:
+    r = httpx.post(server + "/api/decide", json=PAIR | {"decision": "maybe"}, headers={"origin": server})
+    assert r.status_code == 400
+    assert not small.decisions_path.exists()
+
+
 @pytest.mark.parametrize(
     "headers",
     [

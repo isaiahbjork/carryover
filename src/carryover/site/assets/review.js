@@ -74,7 +74,8 @@
       if (!l.length && !r.length) continue;
       const differ = l.length && r.length && !l.some((x) => r.some((y) => fold(x) === fold(y)));
       const cell = (vals) => vals.length ? vals.map((v) => esc(when(v))).join("<br>") : `<span class="muted">empty</span>`;
-      rows += `<div class="f">${f.replace(/_/g, " ")}</div><div class="v${differ ? " d" : ""}">${cell(l)}</div><div class="v${differ ? " d" : ""}">${cell(r)}</div>`;
+      const cls = `v${differ ? " d" : ""}${f === "phone" || f === "mobile" ? " ph" : ""}`;
+      rows += `<div class="f">${f.replace(/_/g, " ")}</div><div class="${cls}">${cell(l)}</div><div class="${cls}">${cell(r)}</div>`;
     }
     main.innerHTML = `
       <div class="rv-top">

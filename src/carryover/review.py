@@ -83,8 +83,13 @@ def make_server(ws: Workspace, port: int) -> ThreadingHTTPServer:
                 body = json.loads(self.rfile.read(int(self.headers.get("content-length", 0))) or b"{}")
             except ValueError:
                 body = None
-            if not (isinstance(body, dict) and isinstance(body.get("a"), str) and isinstance(body.get("b"), str)):
-                self._json(400, {"error": "expected JSON with a, b and decision"})
+            if not (
+                isinstance(body, dict)
+                and isinstance(body.get("a"), str)
+                and isinstance(body.get("b"), str)
+                and body.get("decision") in ("same", "different", "", None)  # empty clears the pair
+            ):
+                self._json(400, {"error": "expected JSON with a, b and a decision of same, different or empty"})
                 return
             d = Decisions.load(ws.decisions_path)
             pair = {body["a"], body["b"]}

@@ -133,8 +133,8 @@ def report_page(r: dict[str, Any], base_url: str) -> str:
         )
 
     totals = "".join(
-        f"<tr><td>{h(t['currency'])}</td><td class=num>{n(t['source_deals'])}</td><td class=num>{money(t['source_total'])}"
-        f"</td><td class=num>{n(t['target_deals'])}</td><td class=num>{money(t['target_total'])}</td>"
+        f"<tr><td>{h(t['currency'])}</td><td class='num opt'>{n(t['source_deals'])}</td><td class=num>{money(t['source_total'])}"
+        f"</td><td class='num opt'>{n(t['target_deals'])}</td><td class=num>{money(t['target_total'])}</td>"
         f"<td class=num>{money(t['rejected_total'])}</td><td class=num>{money(t['difference'])}</td></tr>"
         for t in r["totals"]
     )
@@ -225,8 +225,8 @@ gates the migration on it.</p>
 <h2>Deal totals, per currency</h2>
 <p class="sub">Source total = moved + rejected, to the cent. The rejected deals are the old pipeline's stage that
 mapping.yml leaves unmapped on purpose.</p>
-<div class="scroll"><table class="tbl"><thead><tr><th>Currency</th><th class=num>Deals in</th><th class=num>Total in</th>
-<th class=num>Deals moved</th><th class=num>Total moved</th><th class=num>Rejected</th><th class=num>Difference</th></tr>
+<div class="scroll"><table class="tbl"><thead><tr><th>Currency</th><th class="num opt">Deals in</th><th class=num>Total in</th>
+<th class="num opt">Deals moved</th><th class=num>Total moved</th><th class=num>Rejected</th><th class=num>Difference</th></tr>
 </thead><tbody>{totals}</tbody></table></div>
 
 <div class="two">

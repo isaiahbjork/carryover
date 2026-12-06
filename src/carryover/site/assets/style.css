@@ -190,4 +190,9 @@ h2 .muted { font-weight: 400; margin-left: 6px; }
   .rv-list { max-height: 220px; border-right: 0; border-bottom: 1px solid var(--line); }
   .sides { grid-template-columns: 90px minmax(0, 1fr) minmax(0, 1fr); font-size: 12px; }
   .diff { grid-template-columns: 110px minmax(0, 1fr); }
+  .term { white-space: pre; }  /* keep the CLI's columns; the box scrolls */
+  .sides .ph { white-space: nowrap; }
+}
+@media (max-width: 600px) {
+  .tbl .opt { display: none; }
 }

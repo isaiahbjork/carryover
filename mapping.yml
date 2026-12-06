@@ -1,0 +1,177 @@
+# Larkspur Supply Co. (sample data): HubSpot (marketing), Pipedrive (sales) and the trade-show sheet,
+# moving into one database. Every key is checked when the file loads; `carryover check` lists any problems.
+version: 1
+data: data/sample
+target: duckdb:///.carryover/target.duckdb
+
+sources:
+  hubspot:
+    contacts:
+      file: hubspot/contacts.csv
+      id: Record ID
+      updated: updated_at
+      fields:
+        country:         {from: Country/Region, transforms: [trim, country]}
+        first_name:      {from: First Name, transforms: [fix_encoding, trim, name_case]}
+        last_name:       {from: Last Name, transforms: [fix_encoding, trim, name_case]}
+        email:           {from: Email, transforms: [email]}
+        phone:           {from: Phone Number, transforms: [{phone: {region_from: country, default: US}}]}
+        mobile:          {from: Mobile Phone Number, transforms: [{phone: {region_from: country, default: US}}]}
+        company:         {from: Company Name, transforms: [fix_encoding, trim]}
+        title:           Job Title
+        city:            City
+        region:          State/Region
+        lifecycle_stage: Lifecycle Stage
+        owner:           Contact owner
+        created_at:      {from: Create Date, transforms: [datetime]}
+        updated_at:      {from: Last Modified Date, transforms: [datetime]}
+    deals:
+      file: hubspot/deals.csv
+      id: Record ID
+      updated: updated_at
+      links:
+        contact: {from: Associated Contact IDs, split: ";"}
+      fields:
+        title:      Deal Name
+        amount:     {from: Amount, transforms: [money]}
+        currency:   {const: USD}
+        pipeline:   Pipeline
+        stage:      {from: Deal Stage, transforms: [{map: hubspot_stages}]}
+        status:     {from: Deal Stage, transforms: [{map: hubspot_status}]}
+        owner:      Deal owner
+        close_date: {from: Close Date, transforms: [date]}
+        created_at: {from: Create Date, transforms: [datetime]}
+        updated_at: {from: Last Modified Date, transforms: [datetime]}
+    notes:
+      file: hubspot/notes.csv
+      id: Record ID
+      links:
+        contact: {from: Associated Contact IDs, split: ";"}
+        deal:    {from: Associated Deal IDs, split: ";"}
+      fields:
+        body:       {from: Note Body, transforms: [html_text]}
+        created_at: {from: Activity Date, transforms: [datetime]}
+
+  pipedrive:
+    contacts:
+      file: pipedrive/persons.csv
+      id: Person - ID
+      updated: updated_at
+      fields:
+        first_name:      {from: Person - First name, transforms: [trim, name_case]}
+        last_name:       {from: Person - Last name, transforms: [trim, name_case]}
+        email:           {from: [Person - Email - Work, Person - Email - Other], transforms: [email]}
+        phone:           {from: Person - Phone - Work, transforms: [{phone: {default: US, fallback: [GB]}}]}
+        mobile:          {from: Person - Phone - Mobile, transforms: [{phone: {default: US, fallback: [GB]}}]}
+        company:         Person - Organization
+        lifecycle_stage: {from: Person - Label, transforms: [trim, {map: pipedrive_labels}]}
+        owner:           Person - Owner
+        created_at:      {from: Person - Person created, transforms: [datetime]}
+        updated_at:      {from: Person - Update time, transforms: [datetime]}
+    deals:
+      file: pipedrive/deals.csv
+      id: Deal - ID
+      updated: updated_at
+      links:
+        contact: {from: Deal - Person ID}
+      fields:
+        title:       Deal - Title
+        amount:      {from: Deal - Value, transforms: [money]}
+        currency:    Deal - Currency
+        pipeline:    Deal - Pipeline
+        stage:       {from: Deal - Stage, transforms: [{map: pipedrive_stages}]}
+        status:      {from: Deal - Status, transforms: [trim, lower]}
+        owner:       Deal - Owner
+        close_date:  {from: Deal - Expected close date, transforms: [date]}
+        won_at:      {from: Deal - Won time, transforms: [datetime]}
+        lost_reason: Deal - Lost reason
+        created_at:  {from: Deal - Deal created, transforms: [datetime]}
+        updated_at:  {from: Deal - Update time, transforms: [datetime]}
+    notes:
+      file: pipedrive/notes.csv
+      id: Note - ID
+      links:
+        contact: {from: Note - Person ID}
+        deal:    {from: Note - Deal ID}
+      fields:
+        body:       {from: Note - Content, transforms: [html_text]}
+        author:     Note - User
+        created_at: {from: Note - Add time, transforms: [datetime]}
+
+  tradeshow:
+    contacts:
+      file: tradeshow/leads.xlsx
+      sheet: All shows
+      header_row: 3          # rows 1-2 are a title and a blank line
+      id: row                # no id column: rows are keyed by their row number
+      updated: updated_at
+      fields:
+        name:        {from: Name, transforms: [fix_encoding, trim, name_case]}
+        email:       {from: Email, transforms: [email]}
+        mobile:      {from: Phone, transforms: [{phone: {default: US, fallback: [GB]}}]}
+        company:     Company
+        title:       Title
+        lead_source: Show
+        created_at:  {from: Scan date, transforms: [datetime]}
+        updated_at:  {from: Scan date, transforms: [datetime]}
+
+maps:
+  hubspot_stages:
+    Appointment Scheduled: New
+    Qualified To Buy: Qualified
+    Presentation Scheduled: Qualified
+    Decision Maker Bought-In: Proposal
+    Contract Sent: Negotiation
+    Closed Won: Closed
+    Closed Lost: Closed
+  hubspot_status:
+    Appointment Scheduled: open
+    Qualified To Buy: open
+    Presentation Scheduled: open
+    Decision Maker Bought-In: open
+    Contract Sent: open
+    Closed Won: won
+    Closed Lost: lost
+  # "Demo booked (old)" is left out on purpose: twelve open deals from a pipeline retired in 2022. They're
+  # rejected with their amounts, so the report shows exactly which money did not move and why.
+  pipedrive_stages:
+    Lead In: New
+    Contact Made: Qualified
+    Samples Sent: Samples sent
+    Proposal Made: Proposal
+    Negotiations Started: Negotiation
+  pipedrive_labels:
+    Customer: Customer
+    Hot lead: Sales Qualified Lead
+    Warm lead: Lead
+    Cold lead: Lead
+
+exclude:
+  - {field: email, domain: larkspursupply.com, reason: Larkspur staff and test records}
+
+required:
+  contacts:
+    - [first_name, last_name, email]          # someone to call it
+    - [email, phone, mobile, company]         # and more than a bare name
+  deals:
+    - [title]
+    - [stage]
+  notes:
+    - [body]
+
+survivorship:
+  # When sources disagree, sales' record wins, then marketing's, then the show sheet.
+  source_priority: [pipedrive, hubspot, tradeshow]
+  default: newest                  # the newest non-empty value, by the record's updated_at
+  fields:
+    first_name: priority
+    last_name: priority
+    email: priority
+    company: priority
+    owner: priority
+    lead_source: oldest
+    created_at: oldest
+
+matching:
+  merge_at: 7
+  review_at: 5

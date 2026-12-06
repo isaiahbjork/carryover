@@ -81,16 +81,16 @@ Pairwise precision and recall against [`truth.csv`](data/sample/truth.csv), on t
 
 | | Precision | Recall |
 |---|---:|---:|
-| Merged automatically | **100.00%** | **97.56%** |
+| Merged automatically | **100.00%** | **97.64%** |
 | After the review queue, answered correctly | 100.00% | 99.05% |
 
-The review queue holds 73 pairs: 58 are one person and 15 are two people who look alike, like Robert Hernández at Xu Coffee Roasters and Robert Hernandez at Maple Coffee Roasters, or two colleagues who share a switchboard. What it misses, by what was planted between a person's rows:
+The review queue holds 71 pairs: 56 are one person and 15 are two people who look alike, like Robert Hernández at Xu Coffee Roasters and Robert Hernandez at Maple Coffee Roasters, or two colleagues who share a switchboard. What it misses, by what was planted between a person's rows:
 
 | Planted | Rows joined to all of their person's other rows |
 |---|---:|
 | `job_change`: new employer, new work email, no shared phone | 8 / 36 (22%) |
-| `name_typo` | 122 / 161 (76%; most of the rest wait in the review queue) |
-| `swapped`: last name typed first | 73 / 91 (80%) |
+| `name_typo` | 124 / 161 (77%; most of the rest wait in the review queue) |
+| `swapped`: last name typed first | 75 / 91 (82%) |
 | `other_email`: personal address in one system, work in another | 698 / 747 (93%) |
 | everything else | 94% to 100% |
 
@@ -102,8 +102,8 @@ Seven checks, read back from the target after the day-2 sync ([live](https://isa
 
 ```
 PASS  Every source row is accounted for: 20,768 rows: 20,748 in the target, 20 rejected with a reason
-PASS  Record counts match: contacts: 8,338 in the target, 8,338 expected, deals: 2,921 ..., notes: 5,413 ...
-PASS  No unexplained doubles: 4 email addresses are on two contacts; each pair is in the review queue ...
+PASS  Record counts match: contacts: 8,336 in the target, 8,336 expected, deals: 2,921 ..., notes: 5,413 ...
+PASS  No unexplained doubles: 3 email addresses are on two contacts; each pair is in the review queue ...
 PASS  No value lost in a merge: 3,381 merged contacts keep every field, email and phone their rows had
 PASS  Deal totals tie out: CAD 255,661.92 in = 255,661.92 moved; GBP 46,228.21 in = 46,228.21 moved;
       USD 17,882,350.19 in = 17,700,640.32 moved + 181,709.87 rejected

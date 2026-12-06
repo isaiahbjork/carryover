@@ -28,6 +28,14 @@ def _ws(mapping: Path) -> pipeline.Workspace:
         raise typer.Exit(2) from None
 
 
+def _rel(p: Path) -> str:
+    """A path as the user would type it from here: relative when it's under the current folder."""
+    try:
+        return str(p.resolve().relative_to(Path.cwd().resolve()))
+    except ValueError:
+        return str(p)
+
+
 def _n(x: int) -> str:
     return f"{x:,}"
 
@@ -105,7 +113,7 @@ def plan_cmd(
         typer.echo(f"  {len(m.review)} pairs wait for a person: carryover review")
     if p.orphans:
         typer.echo(f"  {len(p.orphans)} deals or notes point at a record no export has (listed in the report)")
-    typer.echo(f"  Saved {ws.dir / 'plan.json'}. Apply it with: carryover apply")
+    typer.echo(f"  Saved {_rel(ws.dir / 'plan.json')}. Apply it with: carryover apply")
 
 
 @app.command()

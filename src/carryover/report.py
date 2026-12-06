@@ -122,7 +122,8 @@ def build(ws: Workspace, st: State, m: Matched, target: Target) -> Report:
         Check(
             "No unexplained doubles",
             not doubles,
-            f"{explained} email address(es) on two contacts, each in the review queue or decided as different people"
+            f"{explained} email {'address is' if explained == 1 else 'addresses are'} on two contacts; each pair is in the "
+            "review queue or was decided to be two people"
             if explained
             else "no email address is on two contacts",
             doubles[:50],

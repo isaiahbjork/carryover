@@ -118,7 +118,9 @@ def cluster(idx: Index, scores: list[Score], decisions: Decisions) -> tuple[list
 
     review: dict[tuple[str, str], ReviewItem] = {}
     candidates = held + [
-        ReviewItem(s, "score in the review band", [], [])
+        ReviewItem(
+            s, "first names differ: never merged without a person" if s.conflict else "score in the review band", [], []
+        )
         for s in scores
         if s.decision == "review" and frozenset((s.a, s.b)) not in decided
     ]

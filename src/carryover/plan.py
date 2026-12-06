@@ -35,6 +35,7 @@ class Op:
     keys: list[str] = field(default_factory=list)  # source keys this record gains
     provenance: dict[str, str] = field(default_factory=dict)  # contacts: field -> source key
     into: str | None = None  # merge: the record this one merges into
+    label: str = ""  # who or what, for people reading the plan
     op_id: str = ""
 
 
@@ -75,6 +76,16 @@ class Plan:
         ops = [Op(**(o | {"values": decode(o["values"]), "before": decode(o["before"])})) for o in d.pop("ops")]
         orphans = [Orphan(**o) for o in d.pop("orphans")]
         return cls(**d, ops=ops, orphans=orphans)
+
+
+def label(entity: Entity, v: dict[str, Any]) -> str:
+    if entity == "contacts":
+        name = " ".join(x for x in (v.get("first_name"), v.get("last_name")) if x)
+        return f"{name} · {v['company']}" if v.get("company") else name
+    if entity == "deals":
+        return str(v.get("title") or "")
+    body = str(v.get("body") or "")
+    return body if len(body) <= 60 else body[:57] + "..."
 
 
 def new_id(entity: Entity, key: str, taken: set[str]) -> str:
@@ -135,7 +146,15 @@ def make_plan(
         if not mine:
             rid = new_id("contacts", g.members[0], taken)
             contact_ops.append(
-                Op("create", "contacts", rid, dict(g.values), keys=list(g.members), provenance=dict(g.provenance))
+                Op(
+                    "create",
+                    "contacts",
+                    rid,
+                    dict(g.values),
+                    keys=list(g.members),
+                    provenance=dict(g.provenance),
+                    label=label("contacts", g.values),
+                )
             )
         else:
             # The record created first survives; the others merge into it.
@@ -149,11 +168,20 @@ def make_plan(
                         loser,
                         into=rid,
                         keys=sorted(k for k, (_, t) in state.keys.items() if t == loser),
+                        label=label("contacts", g.values),
                     )
                 )
             if rid not in state.records["contacts"]:  # the crosswalk points at a record someone deleted
                 contact_ops.append(
-                    Op("create", "contacts", rid, dict(g.values), keys=list(g.members), provenance=dict(g.provenance))
+                    Op(
+                        "create",
+                        "contacts",
+                        rid,
+                        dict(g.values),
+                        keys=list(g.members),
+                        provenance=dict(g.provenance),
+                        label=label("contacts", g.values),
+                    )
                 )
                 for k in g.members:
                     keymap[k] = rid
@@ -163,7 +191,18 @@ def make_plan(
             new_keys = sorted(k for k in g.members if state.keys.get(k, ("", ""))[1] != rid)
             prov_changed = state.provenance.get(rid, {}) != g.provenance
             if after or new_keys or prov_changed:
-                contact_ops.append(Op("update", "contacts", rid, after, before, new_keys, dict(g.provenance)))
+                contact_ops.append(
+                    Op(
+                        "update",
+                        "contacts",
+                        rid,
+                        after,
+                        before,
+                        new_keys,
+                        dict(g.provenance),
+                        label=label("contacts", g.values),
+                    )
+                )
             else:
                 unchanged["contacts"] += 1
         for k in g.members:
@@ -204,11 +243,11 @@ def make_plan(
                 deals = [d for link in rec.links.get("deal", []) if (d := resolve(link, entity, rid, rec))]
                 desired["deal_id"] = deals[0] if deals else None
             if rid not in state.records[entity]:
-                ops.append(Op("create", entity, rid, desired, keys=[rec.key]))
+                ops.append(Op("create", entity, rid, desired, keys=[rec.key], label=label(entity, desired)))
                 continue
             after, before = diff(state.records[entity][rid], desired)
             if after:
-                ops.append(Op("update", entity, rid, after, before))
+                ops.append(Op("update", entity, rid, after, before, label=label(entity, desired)))
             else:
                 unchanged[entity] += 1
 

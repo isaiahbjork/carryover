@@ -147,7 +147,7 @@ def fmt_phone(rng: random.Random, e164: str, ext: str | None = None) -> str:
     return out
 
 
-KEYBOARD = dict(zip("qwertyuiopasdfghjklzxcvbnm", "wqretyuioipsadfghjkklzxcvbnm", strict=True))
+KEYBOARD = dict(zip("qwertyuiopasdfghjklzxcvbnm", "wqreytioiosafdhgkjkxzvcnbn", strict=True))  # a neighboring key
 
 
 def typo(rng: random.Random, s: str) -> str:
@@ -507,7 +507,9 @@ class Generator:
 
     def rows_for(self, p: Person, source: str, older: bool, heavy: bool, created: dt.datetime) -> Row:
         rng = self.rng
-        modified = min(created + dt.timedelta(days=int(rng.expovariate(1 / 120))), EXPORT_DAY1 - dt.timedelta(hours=3))
+        modified = created + dt.timedelta(days=int(rng.expovariate(1 / 120)), minutes=rng.randint(0, 600))
+        if modified >= EXPORT_DAY1 - dt.timedelta(hours=3):
+            modified = max(created, EXPORT_DAY1 - dt.timedelta(hours=rng.randint(3, 1500)))
         row = Row(source=source, source_id="", person=p, values={}, created=created, modified=modified)
         first, last = self.render_name(p, row, source, older, heavy)
         email = self.render_email(p, row, source, older, heavy)
@@ -776,10 +778,22 @@ TS_COLS = ["Show", "Scan date", "Name", "Company", "Title", "Email", "Phone", "N
 class Exporter:
     def __init__(self, g: Generator, rows: list[Row]):
         self.g, self.rng, self.rows = g, g.rng, rows
+        self.fixed: dict[str, list[str]] = {}
+
+    def hs_fixed(self, r: Row) -> list[str]:
+        """Country label, lifecycle stage and owner: drawn once per record, so a later export repeats them."""
+        if r.source_id not in self.fixed:
+            rng = self.rng
+            self.fixed[r.source_id] = [
+                rng.choice(COUNTRY_NAMES[str(r.values["country"])]),
+                rng.choices([x for x, _ in LIFECYCLE], [w for _, w in LIFECYCLE])[0],
+                rng.choice(N.OWNERS_HS) if rng.random() < 0.6 else "",
+            ]
+        return self.fixed[r.source_id]
 
     def hs_contact(self, r: Row) -> list[object]:
-        v, rng = r.values, self.rng
-        lc = rng.choices([x for x, _ in LIFECYCLE], [w for _, w in LIFECYCLE])[0]
+        v = r.values
+        country, lc, owner = self.hs_fixed(r)
         return [
             r.source_id,
             v["first"],
@@ -791,9 +805,9 @@ class Exporter:
             v["title"],
             v["city"],
             v["region"],
-            rng.choice(COUNTRY_NAMES[str(v["country"])]),
+            country,
             lc,
-            rng.choice(N.OWNERS_HS) if rng.random() < 0.6 else "",
+            owner,
             ts(r.created),
             ts(r.modified),
         ]
@@ -1078,7 +1092,7 @@ def generate(out: Path, seed: int = SEED) -> dict[str, int]:
         "hubspot notes": len(hs_notes),
         "day-2 hubspot contacts": len(day2_contacts),
     }
-    write_planted(out, rows + day2_contacts, tsr, counts)
+    write_planted(out, rows + day2_contacts, tsr, counts, seed)
     return counts
 
 
@@ -1099,15 +1113,18 @@ def day2(g: Generator, ex: Exporter, hs: list[Row], pd: list[Row], out: Path) ->
             g.when(t0, EXPORT_DAY2 - dt.timedelta(hours=2)),
             ["updated"],
         )
-        what = rng.choice(["title", "phone", "title", "company"])
-        if what == "title":
-            r2.values["title"] = rng.choice(
-                ["Purchasing Manager", "Director of Operations", "General Manager", "Owner"]
-            )
-        elif what == "phone" and r.person and r.person.mobile:
-            r2.values["mobile"] = fmt_phone(rng, r.person.mobile)
+        what = rng.choice(["title", "phone", "lifecycle", "company"])
+        if what == "phone" and r.person and r.person.mobile and not r.values["mobile"]:
+            r2.values["mobile"] = fmt_phone(rng, r.person.mobile)  # a mobile number added
+        elif what == "lifecycle":
+            fixed = ex.hs_fixed(r)
+            stages = [x for x, _ in LIFECYCLE]
+            fixed[1] = stages[min(stages.index(fixed[1]) + 1, stages.index("Customer"))]  # moved along the funnel
+        elif what == "company" and r.person and r.values["company"] != r.person.company.legal:
+            r2.values["company"] = r.person.company.legal  # the company's legal name typed in
         else:
-            r2.values["company"] = r.person.company.legal if r.person else r2.values["company"]
+            titles = ["Purchasing Manager", "Director of Operations", "General Manager", "Owner"]
+            r2.values["title"] = rng.choice([t for t in titles if t != r.values["title"]])  # a new title
         out_rows.append(r2)
     # 2. New sign-ups: some brand new, some already known to sales in Pipedrive.
     new_people = []
@@ -1181,13 +1198,13 @@ def day2_deals(g: Generator, pd_deals: list[list[object]], out: Path) -> None:
     write_csv(out / "day2" / "pipedrive" / "deals.csv", PD_DEAL_COLS, sorted(rows, key=lambda d: int(str(d[0]))))
 
 
-def write_planted(out: Path, rows: list[Row], tsr: list[Row], counts: dict[str, int]) -> None:
+def write_planted(out: Path, rows: list[Row], tsr: list[Row], counts: dict[str, int], seed: int) -> None:
     tags = Counter(t for r in rows + tsr for t in set(r.tags))
     lines = [
         "# What's in the sample data",
         "",
         "Generated by `carryover sample` (src/carryover/sample/generate.py, seed "
-        f"{SEED}). Don't edit by hand: a test regenerates it and compares.",
+        f"{seed}). Don't edit by hand: a test regenerates it and compares.",
         "",
         "| | Count |",
         "|---|---:|",

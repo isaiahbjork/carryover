@@ -18,10 +18,10 @@ from typing import Any
 
 from carryover.plan import Op, Plan
 from carryover.schema import DATE_FIELDS, DATETIME_FIELDS, DECIMAL_FIELDS, ENTITIES, LIST_FIELDS, Entity, columns
-from carryover.targets.base import ApplyResult, TargetState
+from carryover.targets.base import ApplyResult, TargetError, TargetState
 
 
-class StalePlan(Exception):
+class StalePlan(TargetError):
     """The target changed after the plan was made."""
 
 
@@ -196,7 +196,7 @@ class SqlTarget:
         try:
             done = self.applied_ops(plan.plan_id)
             if not done and self.snapshot().fingerprint() != plan.base:
-                raise StalePlan("the target changed after this plan was made; run `carryover plan` again")
+                raise StalePlan("the target changed after this plan was made; run `carryover plan` again.")
             todo = [o for o in plan.ops if o.op_id not in done]
             self.q(
                 "INSERT INTO carryover_runs VALUES (?, ?, ?, NULL, 'running', NULL, NULL, ?)",

@@ -12,7 +12,7 @@ import typer
 from carryover import pipeline
 from carryover.config import ConfigError
 from carryover.plan import Plan
-from carryover.targets.sql import StalePlan
+from carryover.targets.base import TargetError
 
 app = typer.Typer(add_completion=False, no_args_is_help=True, help=__doc__)
 
@@ -136,8 +136,8 @@ def apply(
     run_id = "run-" + dt.datetime.now(dt.UTC).strftime("%Y%m%d-%H%M%S")
     try:
         r = tg.apply(p, run_id)
-    except StalePlan as e:
-        typer.echo(f"Not applied: {e}.", err=True)
+    except TargetError as e:
+        typer.echo(f"Not applied: {e}", err=True)
         raise typer.Exit(1) from None
     finally:
         tg.close()
@@ -239,6 +239,21 @@ def site(
     ws = _ws(mapping)
     build(ws, out, base_url)
     typer.echo(f"Wrote {out}/index.html")
+
+
+@app.command("hubspot-setup")
+def hubspot_setup(mapping: MappingOpt = Path("mapping.yml")) -> None:
+    """Create carryover's custom properties in HubSpot (needs HUBSPOT_TOKEN). Safe to run twice."""
+    from carryover.targets.hubspot import HubSpotError, HubSpotTarget
+
+    ws = _ws(mapping)
+    try:
+        tg = HubSpotTarget.from_env("hubspot://", ws.dir)
+        made = tg.setup()
+    except HubSpotError as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(1) from None
+    typer.echo("Created: " + ", ".join(made) if made else "All carryover properties already exist.")
 
 
 @app.command()

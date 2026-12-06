@@ -1,0 +1,23 @@
+{
+  "status": "COMPLETE",
+  "results": [
+    {
+      "id": "512",
+      "properties": {
+        "carryover_id": "ct_0a1b2c3d4e5f",
+        "createdate": "2026-12-06T16:40:12.284Z",
+        "email": "bob.fisher@harborfoods.com",
+        "firstname": "Robert",
+        "hs_object_id": "512",
+        "lastmodifieddate": "2026-12-06T16:40:12.284Z",
+        "lastname": "Fisher"
+      },
+      "createdAt": "2026-12-06T16:40:12.284Z",
+      "updatedAt": "2026-12-06T16:40:12.284Z",
+      "archived": false,
+      "new": true
+    }
+  ],
+  "startedAt": "2026-12-06T16:40:12.120Z",
+  "completedAt": "2026-12-06T16:40:12.301Z"
+}

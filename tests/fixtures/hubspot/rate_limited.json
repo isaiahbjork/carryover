@@ -1,0 +1,8 @@
+{
+  "status": "error",
+  "message": "You have reached your secondly limit.",
+  "errorType": "RATE_LIMIT",
+  "correlationId": "c033cdaa-2c40-4a64-ae48-b4cec88dad24",
+  "policyName": "SECONDLY",
+  "requestId": "3d3e35b7-0dae-4b9f-a6e3-9c230cbcf8dd"
+}

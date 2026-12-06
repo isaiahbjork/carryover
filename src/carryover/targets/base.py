@@ -7,7 +7,11 @@ import json
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
-from carryover.schema import ENTITIES, Entity, encode
+from carryover.schema import ENTITIES, Entity, columns, encode
+
+
+class TargetError(Exception):
+    """A target refused a plan or failed to apply it; the message says what to do."""
 
 
 @dataclass
@@ -18,6 +22,9 @@ class TargetState:
     keys: dict[str, tuple[Entity, str]] = field(default_factory=dict)  # source key -> (entity, id)
     provenance: dict[str, dict[str, str]] = field(default_factory=dict)  # contact id -> field -> source key
     merged: dict[str, str] = field(default_factory=dict)  # merged-away contact id -> the id it went into
+    # The entities and columns this target stores. A SQL target holds everything; an API target may hold less,
+    # and plans only compare what it holds.
+    holds: dict[Entity, tuple[str, ...]] = field(default_factory=lambda: {e: columns(e) for e in ENTITIES})
 
     def fingerprint(self) -> str:
         """A hash of everything a plan depends on. Apply refuses a plan whose target has changed since."""

@@ -105,8 +105,10 @@ def _same(a: Any, b: Any) -> bool:
     return (a if a not in ("", None) else None) == (b if b not in ("", None) else None)
 
 
-def diff(current: dict[str, Any], desired: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
-    after = {k: v for k, v in desired.items() if not _same(current.get(k), v)}
+def diff(
+    current: dict[str, Any], desired: dict[str, Any], held: tuple[str, ...] | None = None
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    after = {k: v for k, v in desired.items() if (held is None or k in held) and not _same(current.get(k), v)}
     return after, {k: current.get(k) for k in after}
 
 
@@ -187,7 +189,7 @@ def make_plan(
                     keymap[k] = rid
                 continue
             current = state.records["contacts"][rid]
-            after, before = diff(current, g.values)
+            after, before = diff(current, g.values, state.holds["contacts"])
             new_keys = sorted(k for k in g.members if state.keys.get(k, ("", ""))[1] != rid)
             prov_changed = state.provenance.get(rid, {}) != g.provenance
             if after or new_keys or prov_changed:
@@ -228,6 +230,8 @@ def make_plan(
         return None
 
     for entity in ("deals", "notes"):
+        if entity not in state.holds:
+            continue
         for rec in records[entity]:
             rid = state.keys[rec.key][1] if rec.key in state.keys else new_id(entity, rec.key, taken)
             keymap[rec.key] = rid
@@ -245,7 +249,7 @@ def make_plan(
             if rid not in state.records[entity]:
                 ops.append(Op("create", entity, rid, desired, keys=[rec.key], label=label(entity, desired)))
                 continue
-            after, before = diff(state.records[entity][rid], desired)
+            after, before = diff(state.records[entity][rid], desired, state.holds[entity])
             if after:
                 ops.append(Op("update", entity, rid, after, before, label=label(entity, desired)))
             else:

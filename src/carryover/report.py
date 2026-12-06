@@ -67,31 +67,35 @@ def build(ws: Workspace, st: State, m: Matched, target: Target) -> Report:
     checks: list[Check] = []
 
     # 1. Every staged row is in the target (through the crosswalk) or was rejected with a reason.
-    missing = [r.key for e in ENTITIES for r in recs[e] if r.key not in keys]
+    held = [e for e in ENTITIES if e in snap.holds]
+    missing = [r.key for e in held for r in recs[e] if r.key not in keys]
     wrong = [
         f"{r.key} -> {keys[r.key][1]}, which is not in {e}"
-        for e in ENTITIES
+        for e in held
         for r in recs[e]
         if r.key in keys and keys[r.key][1] not in snap.records[e]
     ]
-    n_rows = sum(len(v) for v in recs.values()) + len(m.rejects)
+    n_rows = sum(len(recs[e]) for e in held) + sum(x.entity in held for x in m.rejects)
+    n_rej = sum(x.entity in held for x in m.rejects)
+    not_held = [e for e in ENTITIES if e not in held]
     checks.append(
         Check(
             "Every source row is accounted for",
             not missing and not wrong,
-            f"{n_rows:,} rows: {n_rows - len(m.rejects):,} in the target, {len(m.rejects):,} rejected with a reason",
+            f"{n_rows:,} rows: {n_rows - n_rej:,} in the target, {n_rej:,} rejected with a reason"
+            + (f" ({', '.join(not_held)} not held by this target)" if not_held else ""),
             [f"{k} is not in the target" for k in missing[:50]] + wrong[:50],
         )
     )
 
     # 2. One target record per person: as many contacts as clusters, deals and notes one to one.
     expected = {"contacts": len(m.clusters), "deals": len(recs["deals"]), "notes": len(recs["notes"])}
-    got = {e: len(snap.records[e]) for e in ENTITIES}
+    got = {e: len(snap.records[e]) for e in held}
     checks.append(
         Check(
             "Record counts match",
-            got == expected,
-            ", ".join(f"{e}: {got[e]:,} in the target, {expected[e]:,} expected" for e in ENTITIES),
+            all(got[e] == expected[e] for e in held),
+            ", ".join(f"{e}: {got[e]:,} in the target, {expected[e]:,} expected" for e in held),
         )
     )
 
@@ -223,6 +227,8 @@ def build(ws: Workspace, st: State, m: Matched, target: Target) -> Report:
     rejected = {x.key: x.reason for x in m.rejects}
     orphans, lost_links = [], []
     for e in ("deals", "notes"):
+        if e not in snap.holds:
+            continue
         for rid, v in snap.records[e].items():
             src_key = rid_to_key.get(rid)
             row = rec_by_key.get(src_key or "")

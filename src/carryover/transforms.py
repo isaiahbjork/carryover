@@ -59,7 +59,7 @@ def lower(v: Any, _arg: Any, _ctx: Ctx) -> Any:
     return v.lower() if isinstance(v, str) else v
 
 
-MOJIBAKE = re.compile("[ÃÂâ][\u0080-¿‘-›Œ-Ÿ]|Ã.")
+MOJIBAKE = re.compile(r"[ÃÂãâ][\u0080-\u00bf\u2018-\u203a\u0152-\u0178]|Ã.", re.IGNORECASE)
 
 
 @transform("fix_encoding")
@@ -67,10 +67,13 @@ def fix_encoding(v: Any, _arg: Any, _ctx: Ctx) -> Any:
     """Undo UTF-8 text that was read as Windows-1252 somewhere upstream ('JosÃ©' -> 'José')."""
     if not isinstance(v, str) or not MOJIBAKE.search(v):
         return v
-    try:
-        return v.encode("cp1252").decode("utf-8")
-    except (UnicodeEncodeError, UnicodeDecodeError):
-        return v
+    # A garbled name that was later lowercased ('lã³pez') repairs once its lead byte is upper case again.
+    for candidate in (v, re.sub("[ãâ](?=[\u0080-\u00bf\u2018-\u203a])", lambda m: m.group(0).upper(), v)):
+        try:
+            return candidate.encode("cp1252").decode("utf-8")
+        except (UnicodeEncodeError, UnicodeDecodeError):
+            continue
+    return v
 
 
 def _cap(word: str) -> str:

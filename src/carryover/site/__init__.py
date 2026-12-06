@@ -233,14 +233,14 @@ mapping.yml leaves unmapped on purpose.</p>
 <div>
 <h2>Rejected rows</h2>
 <p class="sub">Rows that did not move, grouped by reason.</p>
-<table class="tbl"><thead><tr><th>Entity</th><th>Reason</th><th class=num>Rows</th><th>Examples</th></tr></thead>
-<tbody>{rejects}</tbody></table>
+<div class="scroll"><table class="tbl"><thead><tr><th>Entity</th><th>Reason</th><th class=num>Rows</th><th>Examples</th></tr></thead>
+<tbody>{rejects}</tbody></table></div>
 </div>
 <div>
 <h2>Values dropped</h2>
 <p class="sub">A value a transform couldn't use is removed from its field, never guessed.</p>
-<table class="tbl"><thead><tr><th>Field</th><th>Why</th><th class=num>Values</th><th>Example</th></tr></thead>
-<tbody>{issues}</tbody></table>
+<div class="scroll"><table class="tbl"><thead><tr><th>Field</th><th>Why</th><th class=num>Values</th><th>Example</th></tr></thead>
+<tbody>{issues}</tbody></table></div>
 </div>
 </div>
 
@@ -259,23 +259,23 @@ A dash means the source has no such column.</p>
 <h2>Broken links in the source</h2>
 <p class="sub">{len(r["orphans"])} deals and notes point at a person or deal that no export has. They moved, unlinked,
 and are listed here for a person to follow up.</p>
-<table class="tbl"><thead><tr><th>What</th><th>Row</th><th>Why it has no link</th></tr></thead><tbody>{orphans}</tbody></table>
+<div class="scroll"><table class="tbl"><thead><tr><th>What</th><th>Row</th><th>Why it has no link</th></tr></thead><tbody>{orphans}</tbody></table></div>
 {f'<p class="sub" style="margin-top:10px">and {len(r["orphans"]) - 14} more in report.json</p>' if len(r["orphans"]) > 14 else ""}
 </div>
 <div>
 <h2>Columns not carried over</h2>
 <p class="sub">Every column mapping.yml leaves out, so nothing is dropped without someone deciding to.</p>
-<table class="tbl"><thead><tr><th>Source</th><th>File</th><th>Columns</th></tr></thead><tbody>{unmapped}</tbody></table>
+<div class="scroll"><table class="tbl"><thead><tr><th>Source</th><th>File</th><th>Columns</th></tr></thead><tbody>{unmapped}</tbody></table></div>
 </div>
 </div>
 
 <h2>Runs</h2>
 <p class="sub">Staging runs in the workspace, and apply runs from the target's own ledger.</p>
 <div class="two">
-<table class="tbl"><thead><tr><th>Staged</th><th>Folder</th><th class=num>Rows</th><th class=num>New</th>
-<th class=num>Changed</th></tr></thead><tbody>{stg}</tbody></table>
-<table class="tbl"><thead><tr><th>Run</th><th>Plan</th><th>Started</th><th class=num>Applied</th><th class=num>Skipped</th>
-<th>Status</th></tr></thead><tbody>{runs}</tbody></table>
+<div class="scroll"><table class="tbl"><thead><tr><th>Staged</th><th>Folder</th><th class=num>Rows</th><th class=num>New</th>
+<th class=num>Changed</th></tr></thead><tbody>{stg}</tbody></table></div>
+<div class="scroll"><table class="tbl"><thead><tr><th>Run</th><th>Plan</th><th>Started</th><th class=num>Applied</th><th class=num>Skipped</th>
+<th>Status</th></tr></thead><tbody>{runs}</tbody></table></div>
 </div>
 """
     desc = (
@@ -459,11 +459,11 @@ def accuracy_page(ev: dict[str, Any], base_url: str) -> str:
 <h2>Pairwise precision and recall</h2>
 <p class="sub">Of the pairs of rows put in one record, how many are one person (precision); of the pairs that are one
 person, how many were put together (recall).</p>
-<table class="tbl" style="max-width:760px"><thead><tr><th></th><th class=num>Precision</th><th class=num>Recall</th>
+<div class="scroll"><table class="tbl" style="max-width:760px"><thead><tr><th></th><th class=num>Precision</th><th class=num>Recall</th>
 <th class=num>Pairs found</th></tr></thead><tbody>
 {row("Merged automatically", ev["auto"])}
 {row("After the review queue, answered correctly", ev["reviewed"])}
-</tbody></table>
+</tbody></table></div>
 <p class="sub" style="margin-top:14px">The review queue holds {ev["review_items"]} pairs: {ev["review_true"]} are one
 person, and {ev["review_items"] - ev["review_true"]} are two people who look alike, such as near-identical names at one
 company or colleagues who share a switchboard number.
@@ -472,8 +472,8 @@ company or colleagues who share a switchboard number.
 <p class="sub">Each row is tagged with the differences planted between it and the same person's other rows. A row counts
 as joined when every row of its person ended up in one record. Job changers are the hard case: a new employer, a new
 work address and no shared phone leave only the name, and a name alone is not enough to merge.</p>
-<table class="tbl" style="max-width:860px"><thead><tr><th>Planted</th><th class=num>Joined</th><th class=num>Rate</th>
-<th></th></tr></thead><tbody>{tags}</tbody></table>
+<div class="scroll"><table class="tbl" style="max-width:860px"><thead><tr><th>Planted</th><th class=num>Joined</th><th class=num>Rate</th>
+<th></th></tr></thead><tbody>{tags}</tbody></table></div>
 <p class="sub" style="margin-top:14px">The planted differences are listed in
 <a href="{REPO}/blob/main/data/sample/PLANTED.md">PLANTED.md</a>. The generator and the matcher both use common English
 nicknames, so the nickname row is optimistic; a nickname outside the table scores as a different first name.</p>

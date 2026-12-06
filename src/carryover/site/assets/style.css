@@ -128,7 +128,7 @@ h2 .muted { font-weight: 400; margin-left: 6px; }
 .keys { font: 12px var(--mono); color: var(--text-3); margin-top: 6px; }
 
 /* terminal */
-.term { background: #0a0a0a; border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; font: 12.5px/1.6 var(--mono); color: var(--text-2); overflow-x: auto; white-space: pre; margin-top: 24px; }
+.term { background: #0a0a0a; border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; font: 12.5px/1.6 var(--mono); color: var(--text-2); overflow-x: auto; white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 24px; }
 .term .cmd { color: var(--text); }
 .term .cmd::before { content: "$ "; color: var(--accent); }
 .term .pass { color: var(--good); }

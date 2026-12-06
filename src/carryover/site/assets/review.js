@@ -1,7 +1,9 @@
 // The review queue. Decisions go to decisions.yml through `carryover review` when it serves this page; on the static
 // copy they're kept in this browser and can be downloaded as decisions.yml.
 (() => {
-  const queue = JSON.parse(document.getElementById("queue").textContent);
+  const queueEl = document.getElementById("queue");
+  const queue = JSON.parse(queueEl.textContent);
+  const { mergeAt, reviewAt } = queueEl.dataset;
   const list = document.getElementById("list");
   const main = document.getElementById("main");
   const progress = document.getElementById("progress");
@@ -76,7 +78,7 @@
     }
     main.innerHTML = `
       <div class="rv-top">
-        <div class="score">${it.points > 0 ? "+" : ""}${it.points}<small>points · merge at 7, review from 5</small></div>
+        <div class="score">${it.points > 0 ? "+" : ""}${it.points}<small>points · merge at ${esc(mergeAt)}, review from ${esc(reviewAt)}</small></div>
         <span class="muted">${esc(it.why)}</span>
       </div>
       <ul class="why">${why}</ul>
@@ -98,8 +100,12 @@
     else delete decisions[k];
     save();
     if (live) {
-      await fetch("api/decide", { method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ a: it.a, b: it.b, decision, by: reviewer }) });
+      const r = await fetch("api/decide", { method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ a: it.a, b: it.b, decision, by: reviewer }) }).catch(() => null);
+      mode.textContent = r && r.ok
+        ? `Saved to decisions.yml. Run carryover plan again to see the merges.`
+        : `Not saved to decisions.yml (${r ? `the server said ${r.status}` : "carryover review is not running"}). It is kept in this browser.`;
+      mode.classList.toggle("bad", !(r && r.ok));
     }
     if (decision && at < queue.length - 1) at += 1;
     render();
@@ -134,8 +140,9 @@
     else if (k === "k") { at = Math.max(at - 1, 0); render(); }
   });
 
-  // Served by `carryover review`? Then decisions are written to decisions.yml as they're made.
-  fetch("api/decisions").then((r) => (r.ok ? r.json() : Promise.reject())).then((saved) => {
+  // Served by `carryover review` on this machine? Then decisions are written to decisions.yml as they're made.
+  const local = ["127.0.0.1", "localhost"].includes(location.hostname);
+  (local ? fetch("api/decisions") : Promise.reject()).then((r) => (r.ok ? r.json() : Promise.reject())).then((saved) => {
     live = true;
     reviewer = saved.by || reviewer;
     by.value = reviewer;

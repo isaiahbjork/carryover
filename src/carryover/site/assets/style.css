@@ -91,7 +91,7 @@ nav a[aria-current="page"] { color: var(--text); background: var(--raised); box-
 .tbl th { text-align: left; font: 10.5px var(--mono); text-transform: uppercase; letter-spacing: 0.1em; color: var(--text-3); font-weight: 400; padding: 0 12px 8px 0; border-bottom: 1px solid var(--line); }
 .tbl th.num { text-align: right; }
 .tbl td { padding: 8px 12px 8px 0; border-bottom: 1px solid var(--line-soft); vertical-align: top; }
-.tbl td.num { font-family: var(--mono); font-size: 12.5px; }
+.tbl td.num { font-family: var(--mono); font-size: 12.5px; white-space: nowrap; }
 .tbl td.k, .k { font-family: var(--mono); font-size: 12px; color: var(--text-2); }
 .tbl tr:last-child td { border-bottom: 0; }
 .tbl .zero { color: var(--text-4); }
@@ -123,6 +123,7 @@ h2 .muted { font-weight: 400; margin-left: 6px; }
 .diff .f { color: var(--text-3); }
 .diff del { color: var(--del); text-decoration: line-through; text-decoration-color: rgba(241, 154, 154, 0.45); }
 .diff ins { color: var(--add); text-decoration: none; }
+.diff del, .diff ins { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }  /* a date stays whole */
 .diff .arrow { color: var(--text-4); padding: 0 6px; }
 .keys { font: 12px var(--mono); color: var(--text-3); margin-top: 6px; }
 
@@ -171,14 +172,17 @@ h2 .muted { font-weight: 400; margin-left: 6px; }
 .signer input { background: var(--panel); border: 1px solid var(--line-strong); border-radius: 6px; padding: 5px 9px; width: 150px; font: 12.5px var(--mono); color: var(--text); }
 .signer input:focus { outline: none; border-color: var(--accent); }
 .note { font-size: 12.5px; color: var(--text-3); margin-top: 14px; }
+.note.bad { color: var(--bad); }
 
 .foot { border-top: 1px solid var(--line); margin-top: 72px; padding: 22px 32px 40px; display: flex; justify-content: space-between; gap: 24px; flex-wrap: wrap; font-size: 12.5px; color: var(--text-3); }
 .foot a { color: var(--text-2); }
 
 @media (max-width: 900px) {
   .shell { padding: 0 16px; }
-  .top { gap: 14px; overflow-x: auto; }
-  .gh { display: none; }
+  .top { flex-wrap: wrap; height: auto; gap: 4px 14px; padding-top: 12px; padding-bottom: 6px; }
+  .gh { margin-left: auto; }
+  nav { order: 1; flex: 1 0 100%; margin: 0 -8px; }
+  nav a { padding: 6px 8px; }
   .flow, .two, .clusters, .ops { grid-template-columns: minmax(0, 1fr); }
   .check { grid-template-columns: 52px 1fr; }
   .check .dt, .check .fx { grid-column: 2; }

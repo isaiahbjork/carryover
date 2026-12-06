@@ -399,14 +399,15 @@ nothing.</p>
 # --- review ------------------------------------------------------------------------------------------------------
 
 
-def review_page(items: list[dict[str, Any]], base_url: str) -> str:
+def review_page(items: list[dict[str, Any]], base_url: str, merge_at: float, review_at: float) -> str:
     data = json.dumps(items, ensure_ascii=False).replace("</", "<\\/")
     body = f"""
 <section class="head">
   <div>
     <p class="label">Review queue · {len(items)} pairs</p>
     <h1>Same person, or not?</h1>
-    <p>Pairs that scored in the middle band, or that would have joined two different first names into one record.
+    <p>Pairs that scored in the middle band, or whose first names differ, or that would have joined two different first
+    names into one record.
     Nothing here is merged until a person says so. Decide with the buttons or the keys
     <code>S</code> same, <code>D</code> different, <code>J</code>/<code>K</code> next and previous.</p>
   </div>
@@ -418,7 +419,7 @@ def review_page(items: list[dict[str, Any]], base_url: str) -> str:
   <div class="rv-main" id="main"></div>
 </div>
 <p class="note" id="mode"></p>
-<script id="queue" type="application/json">{data}</script>
+<script id="queue" type="application/json" data-merge-at="{merge_at:g}" data-review-at="{review_at:g}">{data}</script>
 <script src="assets/review.js"></script>
 """
     desc = (
@@ -540,7 +541,8 @@ def build(ws: Workspace, out: Path, base_url: str = "") -> None:
     r = _load(ws, "report.json")
     (out / "index.html").write_text(report_page(r, base_url))
     (out / "plan.html").write_text(plan_page(_load(ws, "plan.json"), r["stagings"], _load(ws, "review.json"), base_url))
-    (out / "review.html").write_text(review_page(_load(ws, "review.json"), base_url))
+    mt = ws.mapping.matching
+    (out / "review.html").write_text(review_page(_load(ws, "review.json"), base_url, mt.merge_at, mt.review_at))
     (out / "accuracy.html").write_text(accuracy_page(_load(ws, "eval.json"), base_url))
     t = ws.dir / "transcript.txt"
     (out / "run.html").write_text(

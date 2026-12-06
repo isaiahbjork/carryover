@@ -1,0 +1,50 @@
+[project]
+name = "carryover"
+version = "0.1.0"
+description = "Move customer records between systems without losing or doubling any: mapping, explainable dedupe, plan/apply, and a reconciliation report."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.12"
+authors = [{ name = "Isaiah Bjorklund" }]
+dependencies = [
+  "duckdb>=1.1",
+  "rapidfuzz>=3.9",
+  "phonenumbers>=8.13",
+  "pydantic>=2.8",
+  "typer>=0.12",
+  "pyyaml>=6.0",
+  "openpyxl>=3.1",
+  "httpx>=0.27",
+  "psycopg[binary]>=3.2",
+]
+
+[project.scripts]
+carryover = "carryover.cli:app"
+
+[dependency-groups]
+dev = ["pytest>=8.3", "ruff>=0.6", "mypy>=1.11", "types-PyYAML"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/carryover"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]
+ignore = ["SIM905", "E501"]  # word lists read better as one string; the formatter owns line length
+
+[tool.mypy]
+python_version = "3.12"
+strict = false
+warn_unused_ignores = true
+ignore_missing_imports = true

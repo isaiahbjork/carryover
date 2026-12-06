@@ -176,4 +176,4 @@ tests/                unit tests, plan/apply/review/sync on a small fixture, eve
 scripts/sample-run.sh the sample migration as CI runs it for the site
 ```
 
-MIT license. Built by [Isaiah Bjorklund](https://isaiahbjork.com).
+The code is MIT licensed. The Bjork Grotesk font files in `src/carryover/site/assets/fonts/` are under their own license: [LICENSE-BJORK-GROTESK.md](src/carryover/site/assets/fonts/LICENSE-BJORK-GROTESK.md). Built by [Isaiah Bjorklund](https://isaiahbjork.com).

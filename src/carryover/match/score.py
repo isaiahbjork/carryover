@@ -125,9 +125,10 @@ def candidate_pairs(idx: Index, cfg: Matching, only: set[str] | None = None) -> 
 
 
 def _swapped(a: View, b: View) -> bool:
-    """One of them typed last name first: 'Elizabeth Davis' and 'Davis Liz'."""
+    """One of them typed last name first: 'Elizabeth Davis' and 'Davis Liz', or 'Jimmy Kapoor' and 'Kapooor Jim'."""
     return any(
-        compare_first(x.first, y.last) in ("same", "nickname", "typo") and compare_last(x.last, y.first) == "same"
+        compare_first(x.first, y.last) in ("same", "nickname", "typo")
+        and compare_last(x.last, y.first) in ("same", "typo")
         for x, y in ((a, b), (b, a))
     )
 

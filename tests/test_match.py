@@ -180,3 +180,8 @@ def test_a_same_decision_also_covers_the_rest_of_the_record() -> None:
     decision = Decision(a="a:1", b="b:1", decision="same", by="t", at=dt.datetime(2026, 12, 6))
     clusters, review = cluster(idx, scores, Decisions([decision]))
     assert clusters == [["a:1", "a:2", "b:1"]] and review == []
+
+
+def test_swapped_with_a_typo_is_still_one_person() -> None:
+    s = pair(rec("a:1", "Jimmy", "Kapoor", "james@westfield.com"), rec("b:1", "Kapooor", "Jim", "james@westfield.com"))
+    assert not s.conflict and s.decision == "merge"

@@ -138,13 +138,14 @@ def build(ws: Workspace, st: State, m: Matched, target: Target) -> Report:
     #    every email and phone number is kept (primary or additional).
     lost = []
     by_key = {r.key: r for r in recs["contacts"]}
+    held_fields = [f for f in CONTACT_FIELDS if f in snap.holds.get("contacts", ())]  # an API target may hold fewer
     for rid, ks in members.items():
         target_row = snap.records["contacts"].get(rid)
         if target_row is None:
             continue
         v = target_row
         rows = [by_key[k] for k in ks if k in by_key]
-        for f in CONTACT_FIELDS:
+        for f in held_fields:
             if blank(v.get(f)) and any(not blank(r.values.get(f)) for r in rows):
                 lost.append(f"{rid}.{f}")
         kept_e = {v.get("email")} | set(v.get("additional_emails") or [])
@@ -188,6 +189,16 @@ def build(ws: Workspace, st: State, m: Matched, target: Target) -> Report:
         cur = v.get("currency") or "?"
         tgt[cur] += v.get("amount") or Decimal(0)
         n_tgt[cur] += 1
+    # An amount a transform couldn't read is in neither total, so the sums alone would still agree: fail on it.
+    amountless = {r.key for r in recs["deals"] if blank(r.values.get("amount"))} | {
+        x.key for x in m.rejects if x.entity == "deals" and blank(x.values.get("amount"))
+    }
+    unreadable = [
+        f"{i.key}: '{i.value}' could not be read" for i in st.issues() if i.field == "amount" and i.key in amountless
+    ]
+    if unreadable:
+        tie_fail += [f"{len(unreadable):,} deal amounts could not be read, so they are in neither total"]
+        tie_fail += unreadable[:20]
     for cur in sorted(set(src) | set(tgt)):
         diff = src[cur] - tgt[cur] - rej[cur]
         totals.append(
@@ -215,7 +226,8 @@ def build(ws: Workspace, st: State, m: Matched, target: Target) -> Report:
                     else ""
                 )
                 for t in totals
-            ),
+            )
+            + (f"; {len(unreadable):,} amounts could not be read" if unreadable else ""),
             tie_fail,
         )
     )

@@ -31,6 +31,38 @@ def test_unknown_field_names_the_path_and_suggests(small: Workspace) -> None:
         )
 
 
+@pytest.mark.parametrize(
+    ("old", "new", "error"),
+    [
+        (
+            "{phone: {default: US}}]}\n        company",
+            "{phone: {defualt: GB}}]}\n        company",
+            r"crm_a.contacts.fields.mobile.transforms: phone has no option 'defualt'. Did you mean 'default'\?",
+        ),
+        (
+            "{phone: {default: US}}]}\n        company",
+            "{phone: {region_from: countyr}}]}\n        company",
+            r"region_from 'countyr' is not a field of this entity",
+        ),
+        (
+            "{phone: {default: US}}]}\n        company",
+            "{phone: {default: XX}}]}\n        company",
+            r"'XX' is not a region code",
+        ),
+        (
+            "transforms: [email]}\n        mobile:     {from: phone",
+            "transforms: [emial]}\n        mobile:     {from: phone",
+            r"crm_a.contacts.fields.email.transforms: unknown transform 'emial'. Did you mean 'email'\?",
+        ),
+        ("transforms: [money]", "transforms: [{money: {decimal: ';'}}]", r"money takes \{decimal"),
+    ],
+)
+def test_transforms_and_their_options_are_checked_at_load(small: Workspace, old: str, new: str, error: str) -> None:
+    # Before, these passed `carryover check` and failed (or silently read every number as US) during staging.
+    with pytest.raises(ConfigError, match=error):
+        load(broken(small, old, new))
+
+
 def test_undefined_map(small: Workspace) -> None:
     with pytest.raises(ConfigError, match="map 'stage' is not defined under maps. Did you mean 'stages'"):
         load(broken(small, "{map: stages}", "{map: stage}"))

@@ -69,6 +69,31 @@ def test_dates_and_money() -> None:
         t("datetime", "next Tuesday")
 
 
+@pytest.mark.parametrize(
+    ("raw", "arg", "out"),
+    [
+        ("7100", None, "7100.00"),
+        ("USD 2,490.00", None, "2490.00"),
+        ("1 234.56", None, "1234.56"),
+        ("-1,234.00", None, "-1234.00"),
+        ("1234.5000", None, "1234.50"),
+        (2490, None, "2490.00"),  # a spreadsheet cell
+        ("1.234,56", {"decimal": ","}, "1234.56"),
+        ("12.400,00 €", {"decimal": ","}, "12400.00"),
+        ("12,5", {"decimal": ","}, "12.50"),
+    ],
+)
+def test_money_reads_separators(raw: object, arg: object, out: str) -> None:
+    assert t("money", raw, arg) == Decimal(out)
+
+
+@pytest.mark.parametrize("raw", ["1.234,56", "12.400,00 €", "12,5", "1 234,56", "1,23,456", "12.345"])
+def test_money_never_guesses_a_separator(raw: str) -> None:
+    # Read loosely these would be 1.23, 12.40, 125, 123456, 123456 and 12.35: wrong totals that still tie out.
+    with pytest.raises(Invalid):
+        t("money", raw)
+
+
 def test_names_and_text() -> None:
     assert t("fix_encoding", "JosÃ©") == "José"
     assert t("fix_encoding", "lã³pez") == "lópez"  # garbled, then lowercased

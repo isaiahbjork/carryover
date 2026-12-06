@@ -10,7 +10,7 @@ import re
 import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from typing import Any
 
 import phonenumbers
@@ -200,19 +200,35 @@ def date(v: Any, arg: Any, ctx: Ctx) -> Any:
     return d.date() if d else None
 
 
+CURRENCY_MARKS = re.compile(r"USD|CAD|GBP|EUR|US\$|C\$|[$£€]")
+
+
 @transform("money")
-def money(v: Any, _arg: Any, _ctx: Ctx) -> Any:
-    """A decimal amount with two places. Currency symbols, thousands separators and spaces are removed."""
+def money(v: Any, arg: Any, _ctx: Ctx) -> Any:
+    """A decimal amount with two places. Currency symbols and codes are removed.
+
+    Separators are read strictly, because a wrong guess here is a wrong total that still ties out: thousands separators
+    must sit every three digits, and a value that only makes sense with a decimal comma ('1.234,56', '12,5') is listed
+    as unreadable, not read as 1.23 or 125. Exports that write a decimal comma use {money: {decimal: ","}}."""
     if blank(v):
         return None
-    s = re.sub(r"[\s,$£€]|USD|CAD|GBP", "", str(v))
-    try:
-        d = Decimal(s)
-    except InvalidOperation:
-        raise Invalid(f"'{v}' is not an amount") from None
+    if isinstance(v, int | float | Decimal) and not isinstance(v, bool):  # spreadsheet cells arrive typed
+        d = Decimal(str(v))
+    else:
+        dec = arg.get("decimal", ".") if isinstance(arg, dict) else "."
+        group = "," if dec == "." else "."
+        s = re.sub(r"[\s\u00a0\u202f']+", " ", CURRENCY_MARKS.sub("", str(v))).strip()
+        g, d_ = re.escape(group), re.escape(dec)
+        if not re.fullmatch(rf"-?\s?(\d{{1,3}}(?:(?:{g}|\s)\d{{3}})+|\d+)(?:{d_}\d+)?", s):
+            hint = '; for a decimal comma, set money: {decimal: ","}' if dec == "." and "," in s else ""
+            raise Invalid(f"'{v}' is not an amount read with \"{dec}\" as the decimal point{hint}")
+        d = Decimal(re.sub(rf"{g}|\s", "", s).replace(dec, "."))
     if not d.is_finite():
         raise Invalid(f"'{v}' is not an amount")
-    return d.quantize(Decimal("0.01"))
+    q = d.quantize(Decimal("0.01"))
+    if q != d:
+        raise Invalid(f"'{v}' has more than two decimal places")
+    return q
 
 
 COUNTRIES = {
@@ -280,6 +296,44 @@ def resolve(spec: TransformSpec) -> tuple[str, Fn, Any]:
     if name not in REGISTRY:
         raise ConfigError(f"unknown transform '{name}'.{suggest(name, list(REGISTRY))} Known: {', '.join(REGISTRY)}.")
     return name, REGISTRY[name], arg
+
+
+PHONE_OPTIONS = ("default", "fallback", "region_from")
+
+
+def problems(spec: TransformSpec, fields: list[str]) -> list[str]:
+    """What's wrong with one transform in mapping.yml, found at load rather than halfway through staging: an unknown
+    name, an option the transform doesn't have, or a value it can't use."""
+    try:
+        name, _, arg = resolve(spec)
+    except ConfigError as e:
+        return [str(e)]
+    out: list[str] = []
+    if name == "phone":
+        if arg is None:
+            return out
+        if not isinstance(arg, dict):
+            return [f"phone takes options {{{', '.join(PHONE_OPTIONS)}}}, got {arg!r}"]
+        for k in arg:
+            if k not in PHONE_OPTIONS:
+                out.append(f"phone has no option '{k}'.{suggest(str(k), PHONE_OPTIONS)}")
+        fallback = arg.get("fallback") or []
+        for r in ([arg["default"]] if "default" in arg else []) + (
+            fallback if isinstance(fallback, list) else [fallback]
+        ):
+            if str(r) not in phonenumbers.SUPPORTED_REGIONS:
+                out.append(f"phone: '{r}' is not a region code (two letters, like US, GB or CA)")
+        rf = arg.get("region_from")
+        if rf is not None and rf not in fields:
+            out.append(f"phone: region_from '{rf}' is not a field of this entity.{suggest(str(rf), fields)}")
+    elif name == "money":
+        if arg is not None and (
+            not isinstance(arg, dict) or set(arg) != {"decimal"} or arg["decimal"] not in (".", ",")
+        ):
+            out.append(f'money takes {{decimal: "."}} or {{decimal: ","}}, got {arg!r}')
+    elif name != "map" and arg is not None:
+        out.append(f"{name} takes no options, got {arg!r}")
+    return out
 
 
 def depends_on(specs: list[TransformSpec]) -> set[str]:

@@ -165,7 +165,10 @@ class Mapping(Strict):
         return [(name, s) for name, src in self.sources.items() if (s := getattr(src, entity)) is not None]
 
     def check(self) -> None:
-        """Cross-field checks pydantic can't express: target field names, maps and links that exist."""
+        """Cross-field checks pydantic can't express: target field names, transforms and their options, maps and links
+        that exist."""
+        from carryover.transforms import problems as transform_problems  # transforms imports this module
+
         problems: list[str] = []
         for name, src in self.sources.items():
             for entity, spec in src.entities():
@@ -178,6 +181,9 @@ class Mapping(Strict):
                             f" Fields: {', '.join(allowed)}."
                         )
                     for t in fs.transforms:
+                        problems += [
+                            f"{where}.fields.{f}.transforms: {p}" for p in transform_problems(t, list(spec.fields))
+                        ]
                         if isinstance(t, dict) and "map" in t and t["map"] not in self.maps:
                             problems.append(
                                 f"{where}.fields.{f}: map '{t['map']}' is not defined under maps."

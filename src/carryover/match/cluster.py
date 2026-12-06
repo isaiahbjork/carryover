@@ -17,6 +17,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from carryover.config import ConfigError
+from carryover.match.names import first_key
 from carryover.match.score import Index, Score, names_conflict
 
 
@@ -89,13 +90,21 @@ def cluster(idx: Index, scores: list[Score], decisions: Decisions) -> tuple[list
     same, different = decisions.pairs("same"), decisions.pairs("different")
     decided = same | different
 
+    def firsts(root: str) -> set[str]:
+        return {first_key(idx.views[k].first) for k in uf.members[root]}
+
     def blocker(ra: str, rb: str, forced: bool) -> tuple[str, str] | None:
+        fa, fb = firsts(ra), firsts(rb)
         for x in uf.members[ra]:
             for y in uf.members[rb]:
                 if frozenset((x, y)) in different:
                     return x, y
-                if not forced and frozenset((x, y)) not in same and names_conflict(idx.views[x], idx.views[y]):
-                    return x, y
+                if forced or frozenset((x, y)) in same or not names_conflict(idx.views[x], idx.views[y]):
+                    continue
+                # A person already put both of these first names in one record (Rebecca and "Beky"): not a new doubt.
+                if first_key(idx.views[x].first) in fb or first_key(idx.views[y].first) in fa:
+                    continue
+                return x, y
         return None
 
     held: list[ReviewItem] = []

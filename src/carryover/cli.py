@@ -43,6 +43,8 @@ def _n(x: int) -> str:
 def _show(v: Any) -> str:
     if isinstance(v, list):
         return ", ".join(map(str, v)) or "(none)"
+    if isinstance(v, dt.datetime):
+        return v.strftime("%Y-%m-%d %H:%M")
     return "(empty)" if v in (None, "") else str(v)
 
 
@@ -93,6 +95,7 @@ def plan_cmd(
     typer.echo(
         f"  staged {_n(staged['rows_read'])} rows from the {kind}: {_n(staged['new'])} new, "
         f"{_n(staged['changed'])} changed, {_n(staged['rejected'])} rejected"
+        + (f", {_n(staged['older'])} older than what's staged (kept the newer)" if staged["older"] else "")
     )
     typer.echo("")
     typer.echo(f"  {'':<10}{'create':>8}{'update':>8}{'merge':>8}{'unchanged':>11}")
@@ -103,9 +106,9 @@ def plan_cmd(
         typer.echo("")
     for o in shown:
         if o.action == "merge":
-            typer.echo(f"  merge  {o.id} into {o.into}")
+            typer.echo(f"  merge  {o.id} into {o.into}  {o.label}")
             continue
-        typer.echo(f"  update {o.entity[:-1]} {o.id}" + (f"  (+ {', '.join(o.keys)})" if o.keys else ""))
+        typer.echo(f"  update {o.entity[:-1]} {o.id}  {o.label}" + (f"  (+ {', '.join(o.keys)})" if o.keys else ""))
         for f, new in o.values.items():
             typer.echo(f"           {f}: {_show(o.before.get(f))} -> {_show(new)}")
     typer.echo("")

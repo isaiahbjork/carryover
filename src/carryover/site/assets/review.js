@@ -17,6 +17,12 @@
 
   try { decisions = JSON.parse(localStorage.getItem(STORE) || "{}"); } catch { decisions = {}; }
   try { reviewer = localStorage.getItem(STORE + ".by") || reviewer; } catch { /* private mode */ }
+  const by = document.getElementById("by");
+  by.value = reviewer;
+  by.addEventListener("input", () => {
+    reviewer = by.value.trim() || "reviewer";
+    try { localStorage.setItem(STORE + ".by", reviewer); } catch { /* not kept */ }
+  });
 
   const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   const fold = (s) => String(s ?? "").normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
@@ -132,6 +138,7 @@
   fetch("api/decisions").then((r) => (r.ok ? r.json() : Promise.reject())).then((saved) => {
     live = true;
     reviewer = saved.by || reviewer;
+    by.value = reviewer;
     decisions = {};
     for (const d of saved.decisions) decisions[`${d.a}|${d.b}`] = d;
     mode.textContent = `Saving to ${saved.path}. Run carryover plan again to see the merges.`;

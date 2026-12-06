@@ -410,7 +410,8 @@ def review_page(items: list[dict[str, Any]], base_url: str) -> str:
     Nothing here is merged until a person says so. Decide with the buttons or the keys
     <code>S</code> same, <code>D</code> different, <code>J</code>/<code>K</code> next and previous.</p>
   </div>
-  <div class="progress" id="progress"></div>
+  <div class="side-tools"><label class="signer">Signed as <input id="by" value="reviewer" spellcheck="false"></label>
+  <div class="progress" id="progress"></div></div>
 </section>
 <div class="rv">
   <div class="rv-list" id="list" role="listbox" aria-label="Pairs to review"></div>
@@ -488,16 +489,29 @@ nicknames, so the nickname row is optimistic; a nickname outside the table score
 
 
 def run_page(transcript: str, base_url: str) -> str:
-    lines = []
+    blocks: list[list[str]] = []
+    cur: list[str] = []
     for line in transcript.splitlines():
-        if line.startswith("$ "):
-            lines.append(f'<span class="cmd">{h(line[2:])}</span>')
-        elif line.strip().startswith("PASS"):
-            lines.append(line.replace("PASS", '<span class="pass">PASS</span>', 1) if "<" not in line else h(line))
-        elif line.strip().startswith("FAIL"):
-            lines.append(line.replace("FAIL", '<span class="fail">FAIL</span>', 1) if "<" not in line else h(line))
-        else:
-            lines.append(h(line))
+        if line.startswith("$ ") and cur:
+            blocks.append(cur)
+            cur = []
+        cur.append(line)
+    if cur:
+        blocks.append(cur)
+    html_blocks = []
+    for i, block in enumerate(blocks):
+        out = []
+        for line in block:
+            if line.startswith("$ "):
+                out.append(f'<span class="cmd">{h(line[2:])}</span>')
+            elif line.strip().startswith(("PASS", "FAIL")):
+                word = line.strip()[:4]
+                out.append(h(line).replace(word, f'<span class="{word.lower()}">{word}</span>', 1))
+            else:
+                out.append(h(line))
+        cmd = block[0][2:].split(" ")[1] if block[0].startswith("$ ") and len(block[0].split(" ")) > 2 else ""
+        html_blocks.append(f'<div class="blk" id="step-{i + 1}" data-cmd="{h(cmd)}">' + "<br>".join(out) + "</div>")
+    lines = html_blocks
     body = f"""
 <section class="head">
   <div>
@@ -506,7 +520,7 @@ def run_page(transcript: str, base_url: str) -> str:
     <p>What CI ran on the sample data to produce these pages, and what each command printed.</p>
   </div>
 </section>
-<div class="term">{"<br>".join(lines)}</div>
+<div class="term">{"".join(lines)}</div>
 """
     return page(
         "run.html",

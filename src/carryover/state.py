@@ -56,27 +56,37 @@ class State:
         return dict(self.con.execute("SELECT stream, value FROM watermarks").fetchall())
 
     def save(self, staged: Staged, kind: str, folder: str, label: str) -> dict[str, int]:
-        """Store a staging run. Full: replaces everything. Delta: upserts. Returns new and changed row counts."""
+        """Store a staging run: each row replaces the stored row with its key, unless the stored one is newer.
+
+        That makes the workspace move only forward. Re-staging last week's full export after today's delta keeps
+        today's rows, so the next plan doesn't undo today's changes. Returns new, changed and older row counts."""
         con = self.con
         con.execute("BEGIN")
         if kind == "full":
-            for t in ("records", "rejects", "issues", "watermarks"):
-                con.execute(f"DELETE FROM {t}")
-        old = dict(con.execute("SELECT key, vals FROM records").fetchall())
-        rows, new, changed = [], 0, 0
+            con.execute("DELETE FROM issues")
+        stored = {k: (v, u) for k, v, u in con.execute("SELECT key, vals, updated_at FROM records").fetchall()}
+        rows, new, changed, older = [], 0, 0, 0
         for entity, recs in staged.records.items():
             for r in recs:
                 vals = _dumps(encode(r.values))
-                if r.key not in old:
+                if r.key not in stored:
                     new += 1
-                elif old[r.key] != vals:
-                    changed += 1
+                else:
+                    old_vals, old_updated = stored[r.key]
+                    if old_updated and r.updated_at and r.updated_at < old_updated:
+                        older += 1
+                        continue
+                    changed += old_vals != vals
                 rows.append((r.key, r.source, entity, r.updated_at, vals, _dumps(r.links), _dumps(r.raw), label))
         _insert(con, "records", rows)
-        rej = [
-            (x.key, x.source, x.entity, x.reason, _dumps(encode(x.values)), _dumps(x.raw), label)
-            for x in staged.rejects
-        ]
+        rej = []
+        for x in staged.rejects:
+            updated = x.values.get("updated_at")
+            old_updated = stored.get(x.key, (None, None))[1]
+            if old_updated and isinstance(updated, dt.datetime) and updated < old_updated:
+                older += 1
+                continue
+            rej.append((x.key, x.source, x.entity, x.reason, _dumps(encode(x.values)), _dumps(x.raw), label))
         if rej:
             # A row rejected now is no longer a record (and the reverse).
             con.execute(f"DELETE FROM records WHERE key IN ({', '.join('?' * len(rej))})", [x[0] for x in rej])
@@ -106,7 +116,7 @@ class State:
             ],
         )
         con.execute("COMMIT")
-        return {"new": new, "changed": changed}
+        return {"new": new, "changed": changed, "older": older}
 
     def records(self) -> dict[Entity, list[Record]]:
         out: dict[Entity, list[Record]] = {"contacts": [], "deals": [], "notes": []}

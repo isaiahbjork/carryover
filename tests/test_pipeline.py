@@ -134,3 +134,7 @@ def test_incremental_sync_reads_only_rows_past_the_watermark(small: Workspace, t
     tg.apply(p, "run-2")
     _, _, tg, p = run(small, delta)
     assert p.ops == []
+    # Re-staging the older full export must not undo the newer rows.
+    st, _, tg, p = run(small)
+    assert p.ops == []
+    assert st.stagings()[-1]["kind"] == "full"

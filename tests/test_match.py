@@ -166,3 +166,17 @@ def test_lifecycle_only_moves_forward() -> None:
         source_priority=["pd", "hs"], fields={"lifecycle_stage": Furthest(furthest=["Lead", "Customer"])}
     )
     assert survive(recs, rules).values["lifecycle_stage"] == "Customer"
+
+
+def test_a_same_decision_also_covers_the_rest_of_the_record() -> None:
+    # Rebecca has two rows; a reviewer says one of them and "Beky" are one person. The other Rebecca row follows.
+    recs = [
+        rec("a:1", "Rebecca", "Smith", "rsmith@marigold.com", "+13035550140", company="Marigold"),
+        rec("a:2", "Rebecca", "Smith", None, "+13035550140", company="Marigold"),
+        rec("b:1", "Beky", "Smith", "rsmith@marigold.com", company="Marigold"),
+    ]
+    idx = build_index(recs)
+    scores = score_all(idx, CFG, candidate_pairs(idx, CFG))
+    decision = Decision(a="a:1", b="b:1", decision="same", by="t", at=dt.datetime(2026, 12, 6))
+    clusters, review = cluster(idx, scores, Decisions([decision]))
+    assert clusters == [["a:1", "a:2", "b:1"]] and review == []
